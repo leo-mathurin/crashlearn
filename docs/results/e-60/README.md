@@ -28,8 +28,8 @@ Taux d'arrivée, et chrono médian rapporté au témoin scripté sur les mêmes 
 
 | Partition | Scripté | driver1 | driver2 |
 |---|---|---|---|
-| `train` (45) | 100 % | 93,3 % · ×1,29 | 100 % · ×0,72 |
-| `validation` (12) | 100 % | 100 % · ×1,25 | 33,3 % · ×0,72 |
+| `train` (45) | 100 % | 93,3 % · ×1,28 | 100 % · ×0,72 |
+| `validation` (12) | 100 % | 100 % · ×1,18 | 33,3 % · ×0,72 |
 | `variant` (78) | 100 % | 93,6 % · ×1,25 | 52,6 % · ×0,72 |
 | ↳ `reverse` (15) | 100 % | **86,7 %** | 60,0 % |
 | ↳ `mirror` (15) | 100 % | 100 % | 60,0 % |
@@ -44,7 +44,7 @@ Le témoin finit les 135 courses : chaque variante du banc est praticable.
 - `narrow` : ses 3 abandons sont tous sur `Montreal@narrow`, le couloir le plus étroit du banc (1,08 m), vers 90 % du premier tour, après plus de 100 pas de contact avec les murs ;
 - `reverse` : 2 abandons sur 3 sur `YasMarina@reverse`, au même endroit (73 % du premier tour).
 
-Il reste 25 % plus lent que le témoin.
+Il reste de 18 à 28 % plus lent que le témoin selon la partition.
 
 **driver2 ne perd rien sur les variantes, parce qu'il échoue déjà sur les circuits de base.** Ses abandons suivent le circuit d'origine, pas la transformation : 0 arrivée sur 18 courses pour Montreal et YasMarina, officiels ou modifiés, 18 sur 18 pour Spielberg et Norisring, 9 sur 18 pour Sochi. Il finit 100 % de ses circuits d'entraînement et 33 % de la validation : c'est le sur-apprentissage noté dans E-57. Quand il finit, il est 28 % plus rapide que le témoin.
 
@@ -52,4 +52,6 @@ Il reste 25 % plus lent que le témoin.
 
 **Suite.** driver1 : entraîner avec `--track-variants` et mesurer à nouveau `narrow` et `reverse` sur ce banc. driver2 : E-57 (recettes de driver1, puis randomisation des circuits).
 
-Courses brutes : `scripted.json`, `driver1.json`, `driver2.json` (135 courses chacun), à publier comme artefact W&B `results-e-60` (`scripts/results_artifact.py publish docs/results/e-60`).
+Courses brutes : `scripted.json`, `driver1.json`, `driver2.json` (135 courses chacun), dans l'artefact W&B versionné `results-e-60:v0`, rejoué sur la station au commit `65cf579` : mêmes arrivées par partition et par transformation, mêmes abandons à Hockenheim (pas 3 871, 3 871 et 3 866). Les empreintes des trois fichiers sont dans [SHA256SUMS](SHA256SUMS). [Artefact W&B](https://wandb.ai/crashlearn/crashlearn/artifacts/results/results-e-60/v0)
+
+*Correction du 2026-12-01* : la première version de ce tableau donnait ×1,29 à l'entraînement et ×1,25 en validation pour driver1. La médiane recalculée sur les courses finies par les deux donne ×1,28 et ×1,18 ; `variant` reste à ×1,25.
