@@ -95,6 +95,19 @@ def test_files_round_trip(tmp_path):
     saved = np.loadtxt(target / f"{name}_centerline.csv", delimiter=",", comments="#")
     assert np.allclose(saved, built.centerline, atol=1e-6)
     assert variants.ensure(name, tmp_path) == target  # second call: nothing rebuilt
+    assert target.parent.parent == tmp_path / f"v{variants.GENERATOR_VERSION}"
+
+
+def test_a_new_generator_never_deletes_an_older_tree(tmp_path, monkeypatch):
+    name = "Montreal@mirror"
+    old = variants.ensure(name, tmp_path)
+    monkeypatch.setattr(variants, "GENERATOR_VERSION", variants.GENERATOR_VERSION + 1)
+    new = variants.ensure(name, tmp_path)
+    assert new != old
+    assert (old / f"{name}_map.png").exists()  # a worker still loading it keeps its files
+    assert yaml.safe_load((new / "variant.yaml").read_text())["generator_version"] == (
+        variants.GENERATOR_VERSION
+    )
 
 
 @pytest.mark.slow
@@ -159,8 +172,21 @@ def test_check_rejects_a_corridor_pushed_onto_another():
 
 
 def test_a_track_without_bends_refuses_bend():
-    with pytest.raises(ValueError, match="no bend"):
+    with pytest.raises(variants.UndrivableVariant, match="no bend"):
         variants.build("IMS@bend1")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("by_option", [False, True])
+def test_a_variant_asked_by_name_never_falls_back(by_option):
+    from crashlearn.env import CrashLearnEnv
+
+    env = CrashLearnEnv(maps="IMS" if by_option else "IMS@bend1", max_episode_steps=5)
+    try:
+        with pytest.raises(variants.UndrivableVariant):
+            env.reset(seed=0, options={"map": "IMS@bend1"} if by_option else None)
+    finally:
+        env.close()
 
 
 # --- tracks the school left out ------------------------------------------------------

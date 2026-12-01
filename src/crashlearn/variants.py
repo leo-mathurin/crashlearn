@@ -22,7 +22,8 @@ simulator reads the centerline for the start pose, the progress and the off-trac
 and the image for the LiDAR and the wall contacts. Every variant rewrites the three of
 them consistently.
 
-Variants are generated on first use under `VARIANTS_DIR` (git-ignored, reproducible), and
+Variants are generated on first use under `VARIANTS_DIR/v<GENERATOR_VERSION>` (git-ignored,
+reproducible), and
 `install()` teaches `env_simulation.set_map` to load them. The sealed test tracks never
 serve as a base: a variant of Spa would already be a look at Spa.
 """
@@ -84,6 +85,10 @@ FREE, WALL = 255, 0
 # artefact of a self-intersecting cross-section at a tight inner corner, filled back
 MAX_ARTEFACT_M2 = 2.0
 CENTERLINE_HEADER = "# x_m, y_m, w_tr_right_m, w_tr_left_m"
+
+
+class UndrivableVariant(ValueError):
+    """A geometric edit (bend, section) with no drivable draw on this base."""
 
 
 @dataclass
@@ -304,7 +309,7 @@ def _rng(base: str, kind: str, seed: int) -> np.random.Generator:
 def random_bend(track: TrackMap, base: str, seed: int) -> TrackMap:
     bends = find_bends(track)
     if not bends:
-        raise ValueError(f"{base}: no bend sharper than {BEND_MIN_CURVATURE} rad/m")
+        raise UndrivableVariant(f"{base}: no bend sharper than {BEND_MIN_CURVATURE} rad/m")
     rng = _rng(base, "bend", seed)
     for _ in range(MAX_DRAWS):
         bend = bends[rng.integers(len(bends))]
@@ -312,7 +317,7 @@ def random_bend(track: TrackMap, base: str, seed: int) -> TrackMap:
         edited = scale_bend(track, bend, scale)
         if check(edited, track) is None:
             return _redrawn(edited)
-    raise ValueError(f"{base}@bend{seed}: no drivable draw in {MAX_DRAWS}")
+    raise UndrivableVariant(f"{base}@bend{seed}: no drivable draw in {MAX_DRAWS}")
 
 
 def random_section(track: TrackMap, base: str, seed: int) -> TrackMap:
@@ -326,7 +331,7 @@ def random_section(track: TrackMap, base: str, seed: int) -> TrackMap:
         edited = shift_section(track, start, length, shift)
         if check(edited, track) is None:
             return _redrawn(edited)
-    raise ValueError(f"{base}@section{seed}: no drivable draw in {MAX_DRAWS}")
+    raise UndrivableVariant(f"{base}@section{seed}: no drivable draw in {MAX_DRAWS}")
 
 
 def _redrawn(track: TrackMap) -> TrackMap:
@@ -409,8 +414,13 @@ def build(name: str) -> TrackMap:
     return track
 
 
+def version_root(root: Path = VARIANTS_DIR) -> Path:
+    """One tree per generator version: a new version never deletes a folder in use."""
+    return root / f"v{GENERATOR_VERSION}"
+
+
 def folder(name: str, root: Path = VARIANTS_DIR) -> Path:
-    return root / "maps" / name
+    return version_root(root) / "maps" / name
 
 
 def write(name: str, track: TrackMap, root: Path = VARIANTS_DIR) -> Path:
@@ -449,14 +459,11 @@ def write(name: str, track: TrackMap, root: Path = VARIANTS_DIR) -> Path:
 
 
 def ensure(name: str, root: Path = VARIANTS_DIR) -> Path:
-    """Generate the variant if missing or produced by an older generator."""
+    """Generate the variant if missing. Published folders are never deleted: `write`
+    renames a complete folder into place, and an older generator has its own tree."""
     target = folder(name, root)
-    stamp = target / "variant.yaml"
-    if stamp.exists():
-        if yaml.safe_load(stamp.read_text())["generator_version"] == GENERATOR_VERSION:
-            return target
-    if target.exists():
-        shutil.rmtree(target)
+    if target.is_dir():
+        return target
     return write(name, build(name), root)
 
 
@@ -467,7 +474,7 @@ def install(root: Path = VARIANTS_DIR) -> None:
     """Let `env_simulation.set_map` load variants. Calling it again changes nothing.
 
     `set_map` builds `<_REPO_ROOT>/maps/<name>/` paths once, then keeps absolute paths: we
-    point `_REPO_ROOT` at the variants root for the duration of that single call.
+    point `_REPO_ROOT` at this generator's variants tree for the duration of that single call.
     """
     add_simulator_to_path()
     import env_simulation as sim
@@ -485,7 +492,7 @@ def install(root: Path = VARIANTS_DIR) -> None:
         available = sim._ensure_maps_discovered()
         repo_root = sim._REPO_ROOT
         available.add(name)
-        sim._REPO_ROOT = str(root)
+        sim._REPO_ROOT = str(version_root(root))
         try:
             return official_set_map(name, num_cars)
         finally:

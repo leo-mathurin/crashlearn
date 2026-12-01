@@ -152,13 +152,15 @@ class CrashLearnEnv(gym.Env):
 
         name = options.get("map") or self.maps[int(self.np_random.integers(len(self.maps)))]
         # E-60 track randomization: no draw at all when off, so older seeds replay unchanged
+        drawn = False
         if "map" not in options and self.track_variants and name in train_tracks():
             if self.np_random.random() < self.track_variants:
-                name = random_train_variant(name, self.np_random)
+                name, drawn = random_train_variant(name, self.np_random), True
         try:
             sim.set_map(name)
-        except ValueError:
-            if not variants.is_variant(name) or "map" in options:
+        except variants.UndrivableVariant:
+            # only a randomized draw falls back; a variant asked by name fails loudly
+            if not drawn:
                 raise
             name = name.partition("@")[0]  # no drivable draw (IMS has no bend): the base
             sim.set_map(name)
