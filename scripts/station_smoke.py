@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+import numpy as np
 import onnx
 import onnxruntime
 import stable_baselines3
@@ -68,6 +69,7 @@ def train_and_restore(device: str, output_dir: Path, timesteps: int) -> dict[str
 
     checkpoint = output_dir / f"ppo-cartpole-{device}"
     observation = environment.reset()
+    assert isinstance(observation, np.ndarray)
     expected_actions, _ = model.predict(observation, deterministic=True)
     model.save(str(checkpoint))
     restored = PPO.load(str(checkpoint), env=environment, device=device)

@@ -24,7 +24,7 @@ def cached_map_loader(original):
         scanner.__dict__.update(geometry(path, extension))
         return True
 
-    set_map.cached = True
+    vars(set_map)["cached"] = True
     return set_map
 
 

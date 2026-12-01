@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
     "results_artifact", ROOT / "scripts/results_artifact.py"
 )
+assert spec is not None and spec.loader is not None
 results_artifact = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(results_artifact)
 

@@ -6,7 +6,6 @@ import json
 import time
 from pathlib import Path
 
-import gym
 import numpy as np
 import stable_baselines3
 import torch
@@ -14,6 +13,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import CheckpointCallback
 
 from crashlearn.env import CrashLearnEnv
+from crashlearn.experiments import allow_sb3_saves
 
 
 def _checkpoint(path: Path) -> dict[str, str | int]:
@@ -42,10 +42,7 @@ def main() -> None:
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable")
 
-    # The vendored simulator creates an empty gym namespace. SB3's save metadata
-    # reads gym.__version__, although training itself uses Gymnasium.
-    if not hasattr(gym, "__version__"):
-        gym.__version__ = "vendored-namespace"
+    allow_sb3_saves()
 
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -82,7 +79,10 @@ def main() -> None:
         # post-update model as the exact state from which to resume this run.
         final = output / f"ppo-race-final-{model.num_timesteps}.zip"
         model.save(final)
-        observation = model.get_env().reset()
+        vector_env = model.get_env()
+        assert vector_env is not None
+        observation = vector_env.reset()
+        assert isinstance(observation, np.ndarray)
         expected_action, _ = model.predict(observation, deterministic=True)
         restored = PPO.load(final, env=env, device=args.device)
         actual_action, _ = restored.predict(observation, deterministic=True)

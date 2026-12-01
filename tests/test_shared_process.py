@@ -11,6 +11,7 @@ from conftest import ROOT, SUBMISSION_DIRS
 spec = importlib.util.spec_from_file_location(
     "check_shared_process", ROOT / "scripts" / "check_shared_process.py"
 )
+assert spec is not None and spec.loader is not None
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
