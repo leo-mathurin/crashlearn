@@ -12,7 +12,9 @@
 | Météo changeante | `--weather` | Adhérence et bruit LiDAR changent pendant la course, comme au tournoi |
 | Sans progression | `--progress-blind` | Les entrées « où suis-je sur le tour » valent zéro, et leurs poids sont nuls dès la création : ils ne reçoivent aucun gradient et restent nuls |
 | Plafond de vitesse | `--max-speed 5` | Le plafond d'entraînement de driver1 |
-| Circuits modifiés | `--track-variants 0.3` | 30 % des épisodes sur une variante du circuit d'entraînement (E-60) : sens inverse, miroir, couloir rétréci, virage ou tronçon modifié |
+| Circuits modifiés | `--track-variants 0.3` | Chaque épisode tire une variante du circuit d'entraînement avec une probabilité de 30 % (E-60) : sens inverse, miroir, couloir rétréci, virage ou tronçon modifié, à parts égales. Un tirage impraticable roule sur le circuit d'origine (voir ci-dessous) |
+
+Le 30 % est un taux de tirage, pas la part réelle de variantes. Un tirage sans tracé praticable roule sur le circuit d'origine : IMS n'a pas de virage, donc son worker ne tire jamais `bend` et roule au plus 24 % de variantes (30 % × 4/5). Ce repli est le même pour les trois bras.
 
 Les circuits modifiés font partie de la recette : E-60 montre que driver2 récite ses circuits, et c'est l'outil fait pour l'en empêcher. Contrepartie acceptée : on ne sépare pas leur effet de celui du reste de la recette.
 
@@ -51,6 +53,13 @@ done
 ```
 
 Puis, pour chaque run : `uv run python scripts/evaluate_drivers.py --run-dir runs/e-57/<run> --variants --output docs/results/e-57/<run>.json`. Le script de comparaison par bootstrap (retiré après E-18) est à réécrire avant de lire les résultats.
+
+*Ajout du 2026-12-01* : il est réécrit dans `scripts/compare_arms.py`. Il identifie chaque bras par le nom de son fichier (`h4-dropout-seed0.json`) et vérifie que ses runs partagent la même config, puisque `h4` et `h4-dropout` portent tous deux le nom `ppo-h4`. Pour refaire le bilan :
+
+```bash
+uv run python scripts/results_artifact.py fetch docs/results/e-57
+uv run python scripts/compare_arms.py docs/results/e-57 --pair h4 h1 --pair h4-dropout h4
+```
 
 ## Résultats
 
