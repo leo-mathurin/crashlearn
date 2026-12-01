@@ -81,7 +81,8 @@ class InputMaskWrapper(gym.Wrapper):
       they receive no gradient and stay zero, so the exported model ignores the real values
       `agent.py` passes at the tournament. No correction after training (E-56).
     - `feature_dropout`: at every decision, each ego feature (LiDAR rays, speed, steering) is
-      zeroed with this probability, so the driver cannot lean on a few rays. Training only.
+      zeroed with this probability, so the driver cannot lean on a few rays. The progress is
+      never dropped. Training only.
     """
 
     def __init__(self, env: gym.Env, progress_blind: bool = False, feature_dropout: float = 0.0):
@@ -105,7 +106,10 @@ class InputMaskWrapper(gym.Wrapper):
     def _mask(self, obs: np.ndarray) -> np.ndarray:
         obs = obs.copy()
         if self.feature_dropout:
+            # one draw per ego column, progress included, so the E-57 campaign replays its
+            # masks; the progress itself is never dropped (progress_blind handles it)
             drop = self._rng.random(EGO_SIZE) < self.feature_dropout
+            drop[PROGRESS_COLUMNS] = False
             obs[:EGO_SIZE][drop] = 0.0
         if self.progress_blind:
             obs[PROGRESS_COLUMNS] = 0.0

@@ -37,7 +37,9 @@ def test_feature_dropout_rate_scope_and_seed():
     env.reset(seed=3)
     frames = np.array([env.step(np.zeros(2))[0] for _ in range(500)])
     assert (frames[:, EGO_SIZE:] == 1).all()  # opponent features untouched
-    assert (frames[:, :EGO_SIZE] == 0).mean() == pytest.approx(0.2, abs=0.01)
+    assert (frames[:, PROGRESS_COLUMNS] == 1).all()  # the progress is never dropped
+    dropped = frames[:, : PROGRESS_COLUMNS.start] == 0
+    assert dropped.mean() == pytest.approx(0.2, abs=0.01)
     env.reset(seed=3)
     again = np.array([env.step(np.zeros(2))[0] for _ in range(500)])
     assert np.array_equal(frames, again)  # the same seed replays the same masks

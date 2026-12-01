@@ -106,5 +106,5 @@ jobs:
             crashlearn-sim:ci sh -c '
               python -m pip install -c constraints.txt gymnasium stable-baselines3 wandb &&
               python -m pytest -m "slow or not slow" tests/test_train_ppo.py tests/test_export.py \
-                tests/test_submission_contract.py
+                tests/test_submission_contract.py tests/test_input_mask.py
             '
