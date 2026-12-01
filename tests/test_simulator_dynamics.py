@@ -6,6 +6,8 @@ import pytest
 from conftest import pure_pursuit
 from f110_gym.envs.base_classes import RaceCar
 
+from crashlearn import active_simulator
+
 
 @pytest.fixture(scope="module", autouse=True)
 def _restore_shared_sim_state():
@@ -21,9 +23,11 @@ def _restore_shared_sim_state():
 
 
 def _raw_scan(cid: int) -> np.ndarray:
-    ag = es._get_sim()._sim.agents[cid]
+    ag = active_simulator().agents[cid]
     pose = np.array([ag.state[0], ag.state[1], ag.state[4]])
-    return RaceCar.scan_simulator.scan(pose, None)
+    scanner = RaceCar.scan_simulator
+    assert scanner is not None
+    return scanner.scan(pose, None)
 
 
 def test_lidar_noise_is_multiplicative_and_tiny():
@@ -64,7 +68,7 @@ def test_lidar_sees_walls_not_cars():
     es.simulation_step()
     scan_with_neighbour = es.get_obs(0)["lidar"].copy()
     # Physically move car 1 away without moving car 0 or clearing any noise.
-    es._get_sim()._sim.agents[1].state[0] += 50.0
+    active_simulator().agents[1].state[0] += 50.0
     scan_without_neighbour = es.get_obs(0)["lidar"]
     assert np.array_equal(scan_with_neighbour, scan_without_neighbour)
 
@@ -97,7 +101,7 @@ def test_dnf_car_is_teleported_off_track_and_frozen():
         es.simulation_step()
     info = es.get_step_info()
     assert info["agent_status"] == {0: 1, 1: 0, 2: 0, 3: 0}
-    st1 = es._get_sim()._sim.agents[1].state
+    st1 = active_simulator().agents[1].state
     assert st1[0] > 1000 and st1[1] > 1000
     # Seen from car 0: slot 1 is neutralized, status 0.
     assert es.get_obs(0)["opponents"][1]["status"] == 0
@@ -119,15 +123,17 @@ def test_moving_car_is_not_dnf_over_the_window():
 
 def _face_nearest_wall(cid: int = 0) -> None:
     scan = es.get_obs(cid)["lidar"]
-    st = es._get_sim()._sim.agents[cid].state
-    st[4] = float(st[4]) + float(RaceCar.scan_angles[int(np.argmin(scan))])
+    st = active_simulator().agents[cid].state
+    angles = RaceCar.scan_angles
+    assert angles is not None
+    st[4] = float(st[4]) + float(angles[int(np.argmin(scan))])
     st[3] = 0.0
 
 
 def _state(cid: int = 0) -> np.ndarray:
     """The engine reassigns `agent.state` on every sub-step (`base_classes.py:378`): never hold
     a reference across two `simulation_step()` calls."""
-    return es._get_sim()._sim.agents[cid].state
+    return active_simulator().agents[cid].state
 
 
 def test_wall_contact_bounces_back_keeps_yaw_and_does_not_terminate():
@@ -218,7 +224,7 @@ def test_finished_car_ranks_first_and_is_removed():
     assert info["agent_status"][1] == 1
     assert info["ranks"] == {0: 1, 1: 2, 2: 4, 3: 4}
     assert es.get_obs(1)["opponents"][0]["status"] == 2
-    st0 = sim._sim.agents[0].state
+    st0 = active_simulator().agents[0].state
     assert st0[0] > 1000, "finished car is teleported off track"
 
 

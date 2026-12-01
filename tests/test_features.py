@@ -75,7 +75,9 @@ def test_features_module_passes_the_official_import_check():
         alias.name.split(".")[0]
         for node in ast.walk(tree)
         if isinstance(node, ast.Import | ast.ImportFrom)
-        for alias in (node.names if isinstance(node, ast.Import) else [ast.alias(node.module)])
+        for alias in (
+            node.names if isinstance(node, ast.Import) else [ast.alias(node.module or "")]
+        )
     }
     assert imported <= OFFICIAL_ALLOWED_MODULES
 
@@ -165,6 +167,7 @@ def test_training_and_agent_features_match(submission_dir, sim):
     spec = importlib.util.spec_from_file_location(
         f"features_parity_{submission_dir.name}", submission_dir / "agent.py"
     )
+    assert spec is not None and spec.loader is not None
     agent_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(agent_module)
     for obs in (sim.get_obs(0), sim.get_obs(1), create_dummy_obs(), observation(EGO, AHEAD)):

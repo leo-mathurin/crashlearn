@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from gymnasium import spaces
 
 pytest.importorskip("stable_baselines3")
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +80,8 @@ def test_progress_ablation_matches_masked_inputs_and_keeps_the_source(tmp_path, 
     expected[:, 0] = np.minimum(expected[:, 0], expected_high)
     derived = PPO.load(destination / "model.zip", device="cpu")
     np.testing.assert_allclose(derived.predict(inputs, deterministic=True)[0], expected, atol=1e-7)
+    assert isinstance(derived.action_space, spaces.Box)
+    assert isinstance(derived.policy.action_space, spaces.Box)
     assert derived.action_space.high[0] == pytest.approx(expected_high)
     assert derived.policy.action_space.high[0] == pytest.approx(expected_high)
     assert (source / "manifest.json").read_bytes() == original
@@ -194,6 +197,7 @@ def test_initializing_a_new_run_restarts_the_budget_and_keeps_the_speed_limit(tr
     assert manifest["timesteps_done"] == 4096
     assert manifest["config"]["random_start"] is True
     model = PPO.load(destination / "model.zip", device="cpu")
+    assert isinstance(model.action_space, spaces.Box)
     assert model.action_space.high[0] == pytest.approx(1 / 6)
 
 
@@ -310,6 +314,7 @@ def test_exported_agent_matches_the_policy_on_real_observations(trained, tmp_pat
     checked = run("../vendor/simulation/verify_submission.py", "--submission", folder)
     assert checked.returncode == 0, checked.stdout + checked.stderr
     spec = importlib.util.spec_from_file_location("exported_agent", folder / "agent.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     agent = module.Agent()
