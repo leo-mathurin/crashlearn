@@ -10,6 +10,7 @@ from conftest import ROOT
 spec = importlib.util.spec_from_file_location(
     "check_deliverables", ROOT / "scripts" / "check_deliverables.py"
 )
+assert spec is not None and spec.loader is not None
 check_deliverables = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_deliverables)
 

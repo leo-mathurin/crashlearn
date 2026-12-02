@@ -32,15 +32,16 @@ def main() -> int:
     alone[:, :, EGO_SIZE:] = 0
     alone = alone.reshape(args.samples, -1)
     reference = old.run(None, {"features": alone})[0]
+    new_actions = new.run(None, {"features": inputs})[0]
+    old_actions = old.run(None, {"features": inputs})[0]
+    assert isinstance(reference, np.ndarray)
+    assert isinstance(new_actions, np.ndarray)
+    assert isinstance(old_actions, np.ndarray)
     result = {
         "samples": args.samples,
         "history_depth": depth,
-        "max_abs_new_vs_old_alone": float(
-            np.abs(new.run(None, {"features": inputs})[0] - reference).max()
-        ),
-        "max_abs_old_with_vs_without_opponents": float(
-            np.abs(old.run(None, {"features": inputs})[0] - reference).max()
-        ),
+        "max_abs_new_vs_old_alone": float(np.abs(new_actions - reference).max()),
+        "max_abs_old_with_vs_without_opponents": float(np.abs(old_actions - reference).max()),
     }
     print(json.dumps(result, indent=2))
     return 0 if result["max_abs_new_vs_old_alone"] == 0 else 1

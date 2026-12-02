@@ -1,9 +1,9 @@
 """Weather that changes during the race (E-23): schedules and their effect on the engine."""
 
-import env_simulation as es
 import numpy as np
 import pytest
 
+from crashlearn import active_simulator
 from crashlearn.env import CrashLearnEnv, controls_to_action
 from crashlearn.weather import (
     DECISION_FREQ_HZ,
@@ -85,7 +85,7 @@ def test_a_segment_reaches_the_engine_and_the_observation_at_its_first_decision(
     seen = [(info["friction"], info["lidar_noise"])]
     for _ in range(250):
         _, _, _, _, info = env.step(action)
-        mu = es._get_sim()._sim.agents[0].params["mu"]
+        mu = active_simulator().agents[0].params["mu"]
         assert info["step_info"]["friction_current"] == info["friction"] == mu
         seen.append((info["friction"], info["lidar_noise"]))
     # seen[k] holds after k decisions: the segment of step 100 drives decision 100
@@ -100,7 +100,7 @@ def test_changing_friction_changes_the_dynamics(make_env):
         # 25 decisions: still moving, before the wall stops the car
         for _ in range(25):
             env.step(controls_to_action(4.0, 0.4189))
-        result = es._get_sim()._sim.agents[0].state[[0, 1, 4]].copy()
+        result = active_simulator().agents[0].state[[0, 1, 4]].copy()
         env.close()
         return result
 

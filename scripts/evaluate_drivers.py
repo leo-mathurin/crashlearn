@@ -8,6 +8,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from crashlearn import MAX_DECISIONS
 from crashlearn.env import OBS_SIZE, CrashLearnEnv, controls_to_action
@@ -21,7 +22,9 @@ class PPOPilot:
         from stable_baselines3 import PPO
 
         self.model = PPO.load(path, device="cpu")
-        self.depth = self.model.observation_space.shape[0] // OBS_SIZE
+        shape = self.model.observation_space.shape
+        assert shape is not None
+        self.depth = shape[0] // OBS_SIZE
 
     def reset(self) -> None:
         pass
@@ -43,7 +46,10 @@ class SubmissionPilot:
         self.agent = self.agent_class()
 
     def act(self, obs, info):
-        return controls_to_action(*self.agent.predict(info["raw_obs"], info["step_info"]))
+        agent = self.agent
+        if agent is None:
+            raise RuntimeError("reset the submission pilot before requesting an action")
+        return controls_to_action(*agent.predict(info["raw_obs"], info["step_info"]))
 
 
 def load_submission(folder: Path) -> tuple[SubmissionPilot, dict]:
@@ -101,6 +107,7 @@ def main() -> int:
     if not races:
         parser.error("no race left: --map must name a training or validation track")
 
+    metadata: dict[str, Any]
     if args.scripted:
         pilot = ScriptedPilot()
         metadata = {"driver": "scripted", "train_seed": None, "history_depth": 1}

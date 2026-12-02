@@ -7,9 +7,11 @@ the exact transformation; this command does not perform any further training.
 import argparse
 import uuid
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import torch
+from gymnasium import spaces
 from stable_baselines3 import PPO
 
 from crashlearn.env import action_to_controls, controls_to_action
@@ -48,7 +50,9 @@ def main() -> int:
     model = PPO.load(args.run_dir / "model.zip", device="cpu")
     if model.observation_space.shape != (FEATURE_SIZE,):
         parser.error("model observation shape differs from the manifest")
-    source_high = model.action_space.high.copy()
+    action_space = cast(spaces.Box, model.action_space)
+    policy_action_space = cast(spaces.Box, model.policy.action_space)
+    source_high = action_space.high.copy()
     if args.max_speed is not None:
         if not 0 < args.max_speed <= action_to_controls(source_high)[0]:
             parser.error("max-speed must be positive and cannot exceed the source action limit")
@@ -65,9 +69,10 @@ def main() -> int:
             model.policy.mlp_extractor.policy_net,
             model.policy.mlp_extractor.value_net,
         ):
-            network[0].weight[:, PROGRESS_COLUMNS] = 0
-    model.action_space.high[0] = upper
-    model.policy.action_space.high[0] = upper
+            layer = cast(torch.nn.Linear, network[0])
+            layer.weight[:, PROGRESS_COLUMNS] = 0
+    action_space.high[0] = upper
+    policy_action_space.high[0] = upper
     actual = model.predict(inputs, deterministic=True)[0]
     np.testing.assert_allclose(actual, expected, atol=1e-7, rtol=0)
 
@@ -92,7 +97,7 @@ def main() -> int:
             "training_steps_added": 0,
             "requested_max_speed_mps": args.max_speed,
             "source_action_high": source_high.tolist(),
-            "derived_action_high": model.action_space.high.tolist(),
+            "derived_action_high": action_space.high.tolist(),
         },
     }
     for key in ("wall_time_s", "steps_per_s", "total_wall_time_s"):

@@ -15,18 +15,38 @@ import json
 import math
 from collections import defaultdict
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 
+from crashlearn import active_simulator
 from crashlearn.env import CrashLearnEnv, controls_to_action, sim
 from crashlearn.reward import TERMS, RewardConfig
 from crashlearn.tracks import train_tracks
+
+Episode = TypedDict(
+    "Episode",
+    {
+        "map": str,
+        "track_length_m": float,
+        "outcome": str,
+        "steps": int,
+        "laps": int,
+        "return": float,
+        "terms": dict[str, float],
+        "contact_steps": dict[str, int],
+    },
+)
+
+
+class PolicyEpisode(Episode):
+    policy: str
 
 
 def pursuit(env, speed=6.0, lookahead=1.5):
     """Pure pursuit on the centerline: a clean driver that never exploits anything."""
     s = sim._get_sim()
-    st = s._sim.agents[env.ego_id].state
+    st = active_simulator().agents[env.ego_id].state
     x, y, yaw = float(st[0]), float(st[1]), float(st[4])
     w = s._waypoints
     idx = int(np.argmin((w[:, 0] - x) ** 2 + (w[:, 1] - y) ** 2))
@@ -45,7 +65,7 @@ POLICIES = {
 }
 
 
-def episode(env, policy, name: str, seed: int) -> dict:
+def episode(env, policy, name: str, seed: int) -> Episode:
     _, info = env.reset(seed=seed, options={"map": name})
     env.action_space.seed(seed)
     sums = defaultdict(float)
@@ -85,7 +105,7 @@ def main() -> int:
 
     config = RewardConfig()
     env = CrashLearnEnv(maps=maps, max_episode_steps=args.max_steps, reward_config=config)
-    records = []
+    records: list[PolicyEpisode] = []
     try:
         for policy in args.policies or POLICIES:
             for name in maps:

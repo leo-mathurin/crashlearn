@@ -61,6 +61,7 @@ Qualité : ce sont exactement les commandes exécutées par la CI (`.github/work
 ```bash
 uv run ruff check .
 uv run ruff format --check .      # `uv run ruff format .` pour corriger
+uv run --locked ty check          # src/, scripts/ et tests/
 uv run pytest                     # exclut les tests marqués slow et gpu
 uv run pytest -m slow             # tests longs, hors CI
 ```
@@ -68,15 +69,15 @@ uv run pytest -m slow             # tests longs, hors CI
 Hooks Git, à installer une fois par clone (`uv` doit être dans le `PATH`) :
 
 ```bash
-uv run pre-commit install         # hooks pre-commit (ruff check --fix, ruff format) et commit-msg
+uv run pre-commit install         # hooks pre-commit (Ruff et ty) et commit-msg
 uv run pre-commit run --all-files
 # rejoue le dernier message de commit
 uv run pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG
 ```
 
-Les hooks sont déclarés en `repo: local` et appellent `uv run --locked ruff …` : ils utilisent les versions de `uv.lock`, les mêmes qu'en CI. Il n'existe pas de second environnement géré par pre-commit, donc aucune dérive de version n'est possible. En contrepartie, `uv` est nécessaire pour committer, et un lock périmé bloque le commit comme il bloque la CI. Seul le hook `commitlint` fait exception : il vient du dépôt [commitlint-pre-commit-hook](https://github.com/alessandrojcm/commitlint-pre-commit-hook), épinglé par `rev`, et tourne sous Node. **Node n'est pas requis sur la machine** : pre-commit installe la version demandée (22.12) dans son propre environnement, à la première installation des hooks (environ 9 s). Sa version est épinglée à deux endroits, qui doivent rester alignés : le `rev` du hook et `COMMITLINT_VERSION` dans `.github/workflows/commitlint.yml`.
+Les hooks Ruff et ty appellent `uv run --locked` et utilisent les versions de `uv.lock`, comme la CI. Il n'existe pas de second environnement géré par pre-commit, donc aucune dérive de version n'est possible. En contrepartie, `uv` est nécessaire pour committer, et un lock périmé bloque le commit comme il bloque la CI. Seul le hook `commitlint` fait exception : il vient du dépôt [commitlint-pre-commit-hook](https://github.com/alessandrojcm/commitlint-pre-commit-hook), épinglé par `rev`, et tourne sous Node. **Node n'est pas requis sur la machine** : pre-commit installe la version demandée (22.12) dans son propre environnement, à la première installation des hooks (environ 9 s). Sa version est épinglée à deux endroits, qui doivent rester alignés : le `rev` du hook et `COMMITLINT_VERSION` dans `.github/workflows/commitlint.yml`.
 
-Périmètre des fichiers : il est défini **uniquement** dans `[tool.ruff]` de `pyproject.toml`, `vendor/` étant exclu. Les hooks lancent exactement les commandes de la CI sur `.`, sans filtre propre ; un fichier Python non suivi et non ignoré est donc lui aussi vérifié.
+Ruff et ty lisent leur périmètre dans `pyproject.toml`. Ty couvre `src/`, `scripts/` et `tests/` et résout les imports du simulateur depuis `vendor/`. Les agents sous `submission/` sont générés et vérifiés par le contrôle de livraison.
 
 Markdown : Ruff 0.16 inclut les `*.md` et ne reformate **que** les blocs de code `python`, `py` et `pycon`. La prose et les blocs `bash`, `toml` ou sans langage ne sont pas touchés, et un bloc Python invalide est laissé tel quel. Ce comportement est volontaire : il garde les exemples de la doc cohérents. Pour préserver la mise en forme d'un bloc, utiliser `# fmt: off` dans le bloc, ou un autre langage.
 
@@ -140,7 +141,7 @@ GitHub Actions lance trois jobs, **Ruff**, **Pytest** et **Training and ONNX**, 
 - Réglage recommandé : fusion en squash uniquement, avec le titre de la PR (`PR_TITLE`) comme titre de commit. Ce réglage n'est pas encore appliqué. Une fois en place, seul le titre de la PR ferait foi, et la vérification des commits pourrait se limiter au refus des fixup.
 - Le job Commitlint n'utilise pas `uv` : il installe Node 22.12 et commitlint avec `npm`, aux versions épinglées dans le workflow.
 - L'environnement des jobs Ruff et Pytest est installé avec `uv sync --locked` : la CI échoue si `uv.lock` n'est plus aligné sur `pyproject.toml`. Après toute modification des dépendances, lancer `uv lock` et committer le lock.
-- Ruff et Pytest n'installent ni torch ni CUDA. Training and ONNX utilise PyTorch CPU dans l'image officielle pour vérifier entraînement, reprise et export.
+- Le job Ruff lance aussi ty dans l'environnement léger, sans torch ni CUDA. Training and ONNX relance ty dans l'image officielle avec PyTorch CPU et les dépendances d'entraînement, puis vérifie entraînement, reprise et export.
 
 Protection prévue sur `develop` et `main` :
 - PR obligatoire, avec l'approbation d'un autre membre ;
@@ -159,7 +160,7 @@ tests/              tests pytest (contrat simulateur, soumission, circuits, pilo
 dashboard/          dashboard de course : lecteur web local de replays (Bun, TypeScript, Three.js)
 docs/               documentation technique (circuits et partitions, pilote scripté)
 .github/workflows/  CI GitHub Actions (ci.yml, commitlint.yml)
-.pre-commit-config.yaml  hooks Git (ruff en local, commitlint en hook distant)
+.pre-commit-config.yaml  hooks Git (Ruff et ty en local, commitlint en hook distant)
 .commitlintrc.json  règles des messages de commit ; .commitlintrc.ci.json ajoute defaultIgnores: false
 vendor/simulation/  simulateur fourni, copie unique et non modifiée
 vendor/PROVENANCE.md  origine et sha256 de l'archive
