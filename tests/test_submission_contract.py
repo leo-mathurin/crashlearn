@@ -42,6 +42,7 @@ def forbidden_imports(source: str) -> list[str]:
             if node.level:  # relative import: agent.py must be self-contained
                 bad.append("." * node.level + (node.module or ""))
                 continue
+            assert node.module is not None
             names = [node.module]
         else:
             continue

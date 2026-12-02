@@ -34,6 +34,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check --output-format=github .
       - run: uv run ruff format --check .
+      - run: uv run --locked ty check --output-format github
 
   test:
     name: Pytest
@@ -104,7 +105,8 @@ jobs:
           docker run --rm -v "$PWD:/workspace" -w /workspace \
             -e PYTHONPATH=/workspace/src \
             crashlearn-sim:ci sh -c '
-              python -m pip install -c constraints.txt gymnasium stable-baselines3 wandb &&
+              python -m pip install -c constraints.txt gymnasium stable-baselines3 wandb ty &&
+              ty check --output-format github &&
               python -m pytest -m "slow or not slow" tests/test_train_ppo.py tests/test_export.py \
                 tests/test_submission_contract.py
             '

@@ -20,6 +20,7 @@ dev = [
     "pre-commit>=4.6.2",
     "pytest>=9.1.1",
     "ruff==0.16.7",
+    "ty==1.0.0",
 ]
 train = [
     "onnx==1.22.0",
@@ -48,6 +49,25 @@ extend-exclude = ["vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ty.src]
+include = ["src", "scripts", "tests"]
+
+[tool.ty.environment]
+extra-paths = ["vendor/simulation", "vendor/simulation/gym"]
+
+[tool.ty.analysis]
+# Optional training imports resolve in the CPU training job and in a training environment.
+allowed-unresolved-imports = [
+    "onnx",
+    "stable_baselines3",
+    "stable_baselines3.common.callbacks",
+    "stable_baselines3.common.env_util",
+    "stable_baselines3.common.logger",
+    "stable_baselines3.common.vec_env",
+    "torch",
+    "wandb",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -39,4 +39,4 @@ def test_installing_twice_wraps_the_loader_once(monkeypatch):
     map_cache.install()
     installed = ScanSimulator2D.set_map
     map_cache.install()
-    assert ScanSimulator2D.set_map is installed and installed.cached
+    assert ScanSimulator2D.set_map is installed and getattr(installed, "cached", False)

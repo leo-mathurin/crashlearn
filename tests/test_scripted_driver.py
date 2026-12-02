@@ -421,6 +421,7 @@ def test_one_lap_on_every_training_track(tmp_path):
 
 def control_race():
     spec = importlib.util.spec_from_file_location("control_race", SCRIPT)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
