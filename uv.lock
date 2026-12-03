@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.11.*"
 
 [[package]]
@@ -101,6 +101,7 @@ wheels = [
 name = "crashlearn"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "inference"]
 dependencies = [
     { name = "gymnasium" },
     { name = "numba" },
@@ -108,6 +109,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "scipy" },
+    { name = "torch" },
 ]
 
 [package.dev-dependencies]
@@ -137,6 +139,7 @@ requires-dist = [
     { name = "pillow", specifier = "==12.2.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "scipy", specifier = "==1.17.1" },
+    { name = "torch", specifier = ">=2.13.0" },
 ]
 
 [package.metadata.requires-dev]
