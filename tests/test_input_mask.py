@@ -62,6 +62,7 @@ def test_blind_progress_zeroes_every_stacked_frame():
 
     script = Path(__file__).resolve().parents[1] / "scripts" / "train_ppo.py"
     spec = importlib.util.spec_from_file_location("train_ppo", script)
+    assert spec is not None and spec.loader is not None
     train_ppo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(train_ppo)
 
@@ -73,7 +74,9 @@ def test_blind_progress_zeroes_every_stacked_frame():
     columns = train_ppo.progress_columns(4)
     assert len(columns) == 4 * 3 and columns[3] == FEATURE_SIZE + PROGRESS_COLUMNS.start
     for network in (model.policy.mlp_extractor.policy_net, model.policy.mlp_extractor.value_net):
-        weight = network[0].weight.detach()
+        first_layer = network[0]
+        assert isinstance(first_layer, torch.nn.Linear)
+        weight = first_layer.weight.detach()
         assert not weight[:, columns].any()
         others = torch.ones(weight.shape[1], dtype=torch.bool)
         others[columns] = False

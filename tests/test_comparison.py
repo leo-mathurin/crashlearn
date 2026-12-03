@@ -77,7 +77,9 @@ def test_pairing_keeps_unseen_nominal_races_and_times_on_both_finished():
 def test_bootstrap_needs_three_seeds_and_is_reproducible():
     assert comparison.bootstrap_interval([1.0, 2.0]) is None
     values = [0.1, -0.2, 0.05, 0.3, -0.1]
-    low, high = comparison.bootstrap_interval(values)
+    interval = comparison.bootstrap_interval(values)
+    assert interval is not None
+    low, high = interval
     assert low < sum(values) / len(values) < high
     assert comparison.bootstrap_interval(values) == (low, high)
 
