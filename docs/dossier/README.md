@@ -6,11 +6,11 @@ Rapport du projet T-AIA-901, rédigé au fil de l'eau à partir du memlog (`docs
 |---|---|---|
 | [1. Introduction](01-introduction.md) | Contexte, sujet, contraintes, objectifs, organisation | premier jet |
 | [2. Formalisation du problème](02-formalisation.md) | Le MDP : observations, actions, récompense, fins d'épisode | premier jet |
-| 3. Algorithmes | PPO, SAC, PBT : principe, choix, réglages | à écrire |
-| 4. Méthodologie expérimentale | Partitions de circuits, témoin scripté, banc commun, comparaisons statistiques, règle d'abandon | à écrire |
-| 5. Pilotes solo | driver1 (fiabilité), driver2 (vitesse), driver3 (SAC) : démarches et résultats | à écrire |
-| 6. Généralisation et robustesse | Apprentissage par cœur, circuits modifiés, météo | à écrire |
-| 7. Champion et adversité | driver4, ligue, exploiteurs, classement Elo | à écrire (janvier) |
-| 8. Ingénierie et reproductibilité | Architecture du dépôt, CI, supervision W&B, export ONNX, dashboard | à écrire |
-| 9. Discussion et conclusion | Limites, échecs, alternatives écartées, apprentissages | à écrire |
-| Annexes | Glossaire, chronologie des décisions, références | à écrire |
+| [3. Algorithmes](03-algorithmes.md) | PPO, SAC, PBT : principe, choix, réglages | premier jet ; SAC et PBT sans résultats |
+| [4. Méthodologie expérimentale](04-methodologie.md) | Partitions de circuits, témoin scripté, banc commun, comparaisons statistiques, règle d'abandon | premier jet |
+| [5. Pilotes solo](05-pilotes-solo.md) | driver1 (fiabilité), driver2 (vitesse), driver3 (SAC) : démarches et résultats | premier jet ; E-70 et driver3 à venir |
+| [6. Généralisation et robustesse](06-generalisation-robustesse.md) | Apprentissage par cœur, circuits modifiés, météo | premier jet |
+| [7. Champion et adversité](07-champion.md) | driver4, ligue, exploiteurs, classement Elo | plan seulement, résultats en janvier |
+| [8. Ingénierie et reproductibilité](08-ingenierie.md) | Architecture du dépôt, CI, supervision W&B, export ONNX, dashboard | premier jet |
+| [9. Discussion et conclusion](09-discussion.md) | Limites, échecs, alternatives écartées, apprentissages | provisoire, à compléter après le test scellé |
+| [Annexes](annexes.md) | Glossaire, chronologie des décisions, références | premier jet |
