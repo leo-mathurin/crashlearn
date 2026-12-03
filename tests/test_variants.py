@@ -249,10 +249,11 @@ def test_track_randomization_draws_variants_and_falls_back_on_ims():
 
     env = CrashLearnEnv(maps=("IMS", "Montreal"), track_variants=1.0, max_episode_steps=5)
     try:
-        seen = set()
+        seen: set[str] = set()
         for seed in range(6):
             env.reset(seed=seed)
-            seen.add(env.unwrapped._map)
+            assert env._map is not None
+            seen.add(env._map)
         # Montreal is a validation track: never randomized; IMS has no bend, falls back
         assert "Montreal" in seen
         assert all(n == "IMS" or n.startswith("IMS@") for n in seen - {"Montreal"})

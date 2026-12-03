@@ -3,10 +3,12 @@
 import argparse
 import json
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import onnxruntime as ort
 import torch
+from gymnasium import spaces
 from stable_baselines3 import PPO
 
 from crashlearn.env import action_to_controls
@@ -45,11 +47,13 @@ def main() -> int:
     options.intra_op_num_threads = 1
     session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
     outputs = session.run(None, {"features": inputs})[0]
+    assert isinstance(outputs, np.ndarray)
     expected = model.predict(inputs, deterministic=True)[0]
     np.testing.assert_allclose(outputs, expected, atol=1e-5, rtol=0)
     friction_cap = None
+    action_space = cast(spaces.Box, model.action_space)
     if args.friction_exponent is not None:
-        reference = action_to_controls(model.action_space.high)[0]
+        reference = action_to_controls(action_space.high)[0]
         friction_cap = {"reference_mps": reference, "exponent": args.friction_exponent}
     (args.output_dir / "agent.py").write_text(agent_source(depth, friction_cap))
     result = {
@@ -58,8 +62,8 @@ def main() -> int:
         "source_model_sha256": manifest["model_sha256"],
         "derivation": manifest.get("derivation"),
         "history_depth": depth,
-        "action_low": model.action_space.low.tolist(),
-        "action_high": model.action_space.high.tolist(),
+        "action_low": action_space.low.tolist(),
+        "action_high": action_space.high.tolist(),
         "max_normalized_action_error": float(np.max(np.abs(outputs - expected))),
         "parity_samples": len(inputs),
         "parity_atol": 1e-5,

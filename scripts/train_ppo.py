@@ -9,6 +9,7 @@ import argparse
 import signal
 import sys
 from pathlib import Path
+from typing import Any, TypedDict
 
 from crashlearn import map_cache
 from crashlearn.env import SPEED_MAX, CrashLearnEnv
@@ -31,7 +32,19 @@ from crashlearn.history_env import (
 from crashlearn.tracks import train_tracks
 from crashlearn.weather import WeatherConfig
 
-PPO_CONFIG = {
+
+class PPOConfig(TypedDict):
+    n_steps: int
+    batch_size: int
+    n_epochs: int
+    learning_rate: float
+    gamma: float
+    gae_lambda: float
+    clip_range: float
+    policy_kwargs: dict[str, Any]
+
+
+PPO_CONFIG: PPOConfig = {
     "n_steps": 2048,
     "batch_size": 512,
     "n_epochs": 10,

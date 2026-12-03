@@ -181,7 +181,7 @@ def allow_sb3_saves() -> None:
     import gym
 
     if not hasattr(gym, "__version__"):
-        gym.__version__ = "vendored-namespace"
+        vars(gym)["__version__"] = "vendored-namespace"
 
 
 class Run:
@@ -337,12 +337,15 @@ class Run:
 
     def complete(self) -> Path:
         """Save the final model and mark the attempt completed. Returns the model path."""
+        model = self.model
+        if model is None:
+            raise RuntimeError("attach a model before completing a run")
         path = self.directory / "model.zip"
         record = self.manifest["attempts"][-1]
         self.manifest.pop("error", None)
-        self.manifest["model_sha256"] = save_model(self.model, path)
+        self.manifest["model_sha256"] = save_model(model, path)
         elapsed = self._elapsed()
-        steps = self.model.num_timesteps
+        steps = model.num_timesteps
         self.manifest |= {
             "status": "completed",
             "timesteps_done": steps,

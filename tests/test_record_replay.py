@@ -10,6 +10,7 @@ from crashlearn import tracks
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("record_replay", ROOT / "scripts/record_replay.py")
+assert spec is not None and spec.loader is not None
 record_replay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(record_replay)
 

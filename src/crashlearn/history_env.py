@@ -18,7 +18,9 @@ class HistoryWrapper(gym.Wrapper):
     def __init__(self, env: gym.Env, depth: int = DEPTH):
         super().__init__(env)
         self.history = CarHistory(depth)
-        size = depth * env.observation_space.shape[0]
+        shape = env.observation_space.shape
+        assert shape is not None
+        size = depth * shape[0]
         self.observation_space = spaces.Box(-1.0, 1.0, (size,), dtype=np.float32)
 
     def reset(self, **kwargs):
@@ -51,7 +53,9 @@ class FrictionWrapper(gym.Wrapper):
 
     def __init__(self, env: gym.Env):
         super().__init__(env)
-        size = env.observation_space.shape[0] + 1
+        shape = env.observation_space.shape
+        assert shape is not None
+        size = shape[0] + 1
         self.observation_space = spaces.Box(-1.0, 1.0, (size,), dtype=np.float32)
 
     def reset(self, **kwargs):

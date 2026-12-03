@@ -98,6 +98,7 @@ def check_lineage(model: str, manifests: dict, root: Path, errors: list, lines: 
             return
         if not parent:
             errors.append(f"{path.relative_to(root)}: no {field}")
+            return
         model = parent
 
 

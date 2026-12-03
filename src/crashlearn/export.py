@@ -15,6 +15,9 @@ SPEED_HALF = (SPEED_MAX - SPEED_MIN) / 2
 
 
 class DeterministicPPO(torch.nn.Module):
+    action_low: torch.Tensor
+    action_high: torch.Tensor
+
     def __init__(self, policy):
         super().__init__()
         self.policy = policy
@@ -36,7 +39,7 @@ def export_onnx(policy: torch.nn.Module, path: Path, sample_input: torch.Tensor)
     policy = policy.cpu().eval()
     torch.onnx.export(
         policy,
-        sample_input.cpu(),
+        (sample_input.cpu(),),
         str(path),
         opset_version=17,
         dynamo=False,
@@ -82,6 +85,7 @@ def _body(module) -> str:
             and isinstance(node.value, ast.Constant)
             and isinstance(node.value.value, str)
         ):
+            assert node.end_lineno is not None
             removed.update(range(node.lineno - 1, node.end_lineno))
     return "".join(line for i, line in enumerate(lines) if i not in removed)
 

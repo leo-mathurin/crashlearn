@@ -27,13 +27,20 @@ variant or a new track directly, such as `Sochi@mirror` or `Norisring`.
 """
 
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from crashlearn import MAX_DECISIONS, add_simulator_to_path, engine_seed, features, variants
+from crashlearn import (
+    MAX_DECISIONS,
+    active_simulator,
+    add_simulator_to_path,
+    engine_seed,
+    features,
+    variants,
+)
 from crashlearn.reward import STATUS_ACTIVE, STATUS_DNF, STATUS_FINISHED, RaceReward, RewardConfig
 from crashlearn.tracks import random_train_variant, train_tracks
 from crashlearn.weather import Segment, WeatherConfig, schedule
@@ -50,6 +57,12 @@ LIDAR_RAYS = features.LIDAR_RAYS
 OBS_SIZE = features.FEATURE_SIZE
 
 __all__ = ["STATUS_ACTIVE", "STATUS_DNF", "STATUS_FINISHED", "CrashLearnEnv"]
+
+
+def set_offtrack_margin(margin_m: float) -> None:
+    """Set the vendor module's margin, which its off-track check reads on each step."""
+    vars(sim)["_OFFTRACK_MARGIN_M"] = margin_m
+
 
 # raw simulator obs of one opponent car -> (target_speed m/s, steering rad)
 OpponentPolicy = Callable[[dict], tuple[float, float]]
@@ -218,9 +231,8 @@ class CrashLearnEnv(gym.Env):
         return features.build_features(raw), self._info(raw, sim.get_step_info())
 
     def step(self, action):
-        clipped = np.clip(
-            np.asarray(action, dtype=np.float64), self.action_space.low, self.action_space.high
-        )
+        action_space = cast(spaces.Box, self.action_space)
+        clipped = np.clip(np.asarray(action, dtype=np.float64), action_space.low, action_space.high)
         speed, steering = action_to_controls(clipped)
         speed = min(speed, self.max_speed)
         # a segment holds from its first decision: the change applies before the step
@@ -260,7 +272,7 @@ class CrashLearnEnv(gym.Env):
     def _apply_friction(self, mu: float) -> None:
         # upstream _update_friction never re-applies mu: it holds until the next change.
         # `_friction` is what get_step_info() reports as friction_current.
-        sim._get_sim()._sim.update_params(dict(sim._PARAMS, mu=mu), agent_idx=-1)
+        active_simulator().update_params(dict(sim._PARAMS, mu=mu), agent_idx=-1)
         sim._get_sim()._friction = mu
         self._episode_friction = mu
 

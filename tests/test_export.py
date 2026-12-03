@@ -5,6 +5,8 @@ sample_input)` exports a `torch.nn.Module` mapping a float32 feature batch to ac
 writing `path` (and `path.data` when weights are external).
 """
 
+from typing import Any
+
 import numpy as np
 import onnxruntime as ort
 import pytest
@@ -29,6 +31,7 @@ def test_onnx_matches_torch(tmp_path):
 
     session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     (onnx_out,) = session.run(None, {session.get_inputs()[0].name: inputs})
+    assert isinstance(onnx_out, np.ndarray)
     with torch.no_grad():
         torch_out = policy(torch.from_numpy(inputs)).numpy()
     np.testing.assert_allclose(onnx_out, torch_out, atol=TORCH_ONNX_ATOL, rtol=0)
@@ -53,6 +56,7 @@ def test_export_keeps_the_trained_action_bounds(tmp_path):
         )
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         (actual,) = session.run(None, {session.get_inputs()[0].name: inputs})
+        assert isinstance(actual, np.ndarray)
         np.testing.assert_allclose(actual, expected, atol=TORCH_ONNX_ATOL, rtol=0)
         upper = controls_to_action(5.0, 0.0)[0]
         np.testing.assert_allclose(actual[:, 0], upper, atol=TORCH_ONNX_ATOL, rtol=0)
@@ -74,7 +78,7 @@ class _FullThrottle:
 
 
 def _agent(monkeypatch, friction_cap):
-    namespace = {"__file__": "agent.py"}
+    namespace: dict[str, Any] = {"__file__": "agent.py"}
     exec(export.agent_source(1, friction_cap), namespace)
     monkeypatch.setattr(namespace["ort"], "InferenceSession", _FullThrottle)
     return namespace["Agent"]()
