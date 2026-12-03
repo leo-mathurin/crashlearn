@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 
@@ -25,6 +26,22 @@ DEFAULT_MAPS = ["IMS", "BrandsHatch", "Austin", "MexicoCity", "Budapest"]
 DECISION_DT = 0.05  # s, 20 Hz
 SIM_REQUIRED_LAPS = 3  # env_simulation freezes a car as FINISHED at 3 laps
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class EndState(TypedDict):
+    step: int
+    lap_count: int
+    agent_status: int
+    lap_times: list[float]
+
+
+class CarMetrics(TypedDict):
+    wall: int
+    vehicle: int
+    decisions: int
+    distance: float
+    progress: float
+    end: EndState | None
 
 
 def git(*args: str) -> str:
@@ -46,12 +63,15 @@ def duration(text: str) -> float:
 def provenance(args: argparse.Namespace, config: DriverConfig) -> dict:
     sim_file = SIM_DIR / "env_simulation.py"
     setup = (SIM_DIR / "setup.py").read_text()
+    version = re.search(r"version=['\"]([^'\"]+)", setup)
+    if version is None:
+        raise ValueError("could not read the vendored f110_gym version")
     status = git("status", "--porcelain", "--untracked-files=no")  # untracked files ignored
     return {
         "commit": git("rev-parse", "HEAD"),
         "dirty": None if status == "unknown" else bool(status),
         "sim_sha256": hashlib.sha256(sim_file.read_bytes()).hexdigest(),
-        "f110_gym_version": re.search(r"version=['\"]([^'\"]+)", setup).group(1),
+        "f110_gym_version": version.group(1),
         "seed": args.seed,
         "cars": args.cars,
         "laps": args.laps,
@@ -61,7 +81,7 @@ def provenance(args: argparse.Namespace, config: DriverConfig) -> dict:
     }
 
 
-def end_state(sim, i: int, info: dict) -> dict:
+def end_state(sim, i: int, info: dict) -> EndState:
     return {
         "step": info["step_count"],
         "lap_count": sim.get_obs(i)["lap_count"],
@@ -76,7 +96,7 @@ def run_race(sim, name: str, args: argparse.Namespace, config: DriverConfig) -> 
     sim.reset(num_cars=args.cars, seed=args.seed)
 
     drivers = [ScriptedDriver(config) for _ in range(args.cars)]
-    cars = [
+    cars: list[CarMetrics] = [
         {"wall": 0, "vehicle": 0, "decisions": 0, "distance": 0.0, "progress": 0.0, "end": None}
         for _ in range(args.cars)
     ]

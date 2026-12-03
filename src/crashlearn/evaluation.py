@@ -8,12 +8,12 @@ friction and LiDAR noise overrides, so a seed means the same race for every driv
 import hashlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
 
 from crashlearn import tracks
-from crashlearn.env import STATUS_DNF, STATUS_FINISHED, controls_to_action, sim
+from crashlearn.env import STATUS_DNF, STATUS_FINISHED, controls_to_action, set_offtrack_margin, sim
 from crashlearn.experiments import write_json
 from crashlearn.scripted_driver import ScriptedDriver
 from crashlearn.weather import WeatherConfig, schedule
@@ -101,15 +101,15 @@ def campaign(
 def run_race(env, pilot: Pilot, race: Race) -> dict:
     """One race to its end. DNF and TIMEOUT are results, reported like a finish."""
     settings = dict(CONDITIONS[race.condition])
-    margin = settings.pop("offtrack_margin_m", None)
+    margin = cast(float | None, settings.pop("offtrack_margin_m", None))
     default_margin = sim._OFFTRACK_MARGIN_M
     if margin is not None:
         # read at every step by the off-track check: set from our side, vendor/ untouched
-        sim._OFFTRACK_MARGIN_M = margin
+        set_offtrack_margin(margin)
     try:
         return _race(env, pilot, race, settings)
     finally:
-        sim._OFFTRACK_MARGIN_M = default_margin
+        set_offtrack_margin(default_margin)
 
 
 def _race(env, pilot: Pilot, race: Race, settings: dict) -> dict:

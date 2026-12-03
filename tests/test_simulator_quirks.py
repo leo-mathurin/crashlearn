@@ -16,6 +16,8 @@ import pytest
 from conftest import pure_pursuit
 from f110_gym.envs.base_classes import RaceCar
 
+from crashlearn import active_simulator
+
 
 @pytest.fixture(autouse=True)
 def _fresh_sim():
@@ -38,7 +40,7 @@ def test_friction_is_frozen_at_one():
         es.simulation_step()
         seen.add(es.get_step_info()["friction_current"])
     assert seen == {1.0}
-    assert es._get_sim()._sim.agents[0].params["mu"] == 1.0
+    assert active_simulator().agents[0].params["mu"] == 1.0
 
 
 def test_friction_bounds_are_almost_flat():
@@ -93,17 +95,18 @@ def test_failed_set_map_does_not_poison_singleton(monkeypatch):
 def _drive_into_nearest_wall(steps: int) -> list[dict]:
     """Point the car at the nearest wall and floor it; returns one record per step."""
     es.reset(1)
-    sim = es._get_sim()
     scan = es.get_obs(0)["lidar"]
-    st = sim._sim.agents[0].state
-    st[4] += float(RaceCar.scan_angles[int(np.argmin(scan))])
+    st = active_simulator().agents[0].state
+    angles = RaceCar.scan_angles
+    assert angles is not None
+    st[4] += float(angles[int(np.argmin(scan))])
     st[3] = 0.0
     x0, y0 = float(st[0]), float(st[1])
     records = []
     for _ in range(steps):
         es.apply_action(0, es._TARGET_SPEED_MAX, 0.0)
         es.simulation_step()
-        st = sim._sim.agents[0].state
+        st = active_simulator().agents[0].state
         status = es.get_step_info()["agent_status"][0]
         records.append({"moved": float(np.hypot(st[0] - x0, st[1] - y0)), "status": status})
         if status != 1:
@@ -125,8 +128,7 @@ def test_pushing_into_a_thick_wall_ends_in_stagnation_dnf():
 def test_car_outside_the_track_corridor_is_dnf_immediately():
     """The off-track DNF uses the local half-width plus _OFFTRACK_MARGIN_M from the centerline."""
     es.reset(1)
-    sim = es._get_sim()
-    st = sim._sim.agents[0].state
+    st = active_simulator().agents[0].state
     st[0] += 200.0
     es.apply_action(0, 0.0, 0.0)
     es.simulation_step()
@@ -151,14 +153,14 @@ def test_a_thin_wall_can_be_cut_through_for_free_progress():
     sim = es._get_sim()
     w = sim._waypoints
     target = w[174]
-    st = sim._sim.agents[0].state
+    st = active_simulator().agents[0].state
     st[0], st[1] = w[0]
     st[3] = 0.0
     st[4] = math.atan2(target[1] - w[0, 1], target[0] - w[0, 0])
     es.simulation_step()
     start = float(sim._cum[0])
     for _ in range(300):
-        st = sim._sim.agents[0].state
+        st = active_simulator().agents[0].state
         if math.hypot(st[0] - target[0], st[1] - target[1]) < 0.4:
             break
         heading = math.atan2(target[1] - st[1], target[0] - st[0]) - st[4]
@@ -171,11 +173,10 @@ def test_a_thin_wall_can_be_cut_through_for_free_progress():
 
 def test_reverse_frees_car_after_long_wall_push():
     _drive_into_nearest_wall(120)
-    sim = es._get_sim()
     for _ in range(60):
         es.apply_action(0, es._TARGET_SPEED_MIN, 0.0)
         es.simulation_step()
-        if float(sim._sim.agents[0].state[3]) < -0.1:
+        if float(active_simulator().agents[0].state[3]) < -0.1:
             return
     pytest.fail("speed is still zero after 60 reverse steps")
 
@@ -188,7 +189,7 @@ def _rear_end(ram: bool, steps: int = 100) -> tuple[float, float, int]:
     es.set_map("Spa")
     es.reset(2)
     sim = es._get_sim()
-    front, rear = sim._sim.agents
+    front, rear = active_simulator().agents
     rear.state[:] = front.state
     rear.state[0] -= math.cos(front.state[4])
     rear.state[1] -= math.sin(front.state[4])

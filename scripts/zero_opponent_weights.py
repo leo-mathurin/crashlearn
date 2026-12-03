@@ -10,6 +10,7 @@ training is added and the source run is preserved; the manifest records the tran
 import argparse
 import uuid
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import torch
@@ -67,7 +68,8 @@ def main() -> int:
             model.policy.mlp_extractor.policy_net,
             model.policy.mlp_extractor.value_net,
         ):
-            network[0].weight[:, columns] = 0
+            layer = cast(torch.nn.Linear, network[0])
+            layer.weight[:, columns] = 0
     actual = model.predict(inputs, deterministic=True)[0]
     np.testing.assert_array_equal(actual, expected)
 

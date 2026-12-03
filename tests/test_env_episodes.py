@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from conftest import pure_pursuit
 
+from crashlearn import active_simulator
 from crashlearn.env import (
     OBS_SIZE,
     STATUS_ACTIVE,
@@ -37,7 +38,8 @@ def make_env():
     envs = []
 
     def make(**kwargs):
-        env = CrashLearnEnv(**{"maps": "example", **kwargs})
+        kwargs.setdefault("maps", "example")
+        env = CrashLearnEnv(**kwargs)
         envs.append(env)
         return env
 
@@ -183,14 +185,14 @@ def test_friction_override_holds_during_the_episode(make_env):
     steps = drive(env, pursuit(3.0), 60)
     mu = steps[-1][4]["friction"]
     assert 0.5 <= mu <= 0.6
-    assert all(a.params["mu"] == mu for a in es._get_sim()._sim.agents)
+    assert all(a.params["mu"] == mu for a in active_simulator().agents)
 
 
 def test_friction_changes_the_dynamics(make_env):
     def final_pose(friction):
         env = make_env(friction=friction)
         drive(env, lambda info: controls_to_action(4.0, 0.4189), 40)
-        pose = es._get_sim()._sim.agents[0].state[[0, 1, 4]].copy()
+        pose = active_simulator().agents[0].state[[0, 1, 4]].copy()
         env.close()
         return pose
 
