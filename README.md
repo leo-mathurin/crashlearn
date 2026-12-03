@@ -19,6 +19,7 @@ Le [projet Linear Crash & Learn](https://linear.app/e-hamilton/project/crash-and
 - [Station Ubuntu et image Docker GPU](docs/station-gpu.md)
 - [Suivi des entraînements, reprise et export ONNX](docs/experiments.md)
 - [MDP et reward](docs/mdp.md)
+- [Banc d'évaluation commun et classement des pilotes](docs/bench.md)
 - [Expérience E-18 : apport de la mémoire pour driver2](docs/results/e-18/README.md)
 - [driver1 : 400/400 courses finies en validation nominale](docs/results/driver1/README.md)
 - [Dashboard de course et vocabulaire](https://linear.app/e-hamilton/document/dashboard-de-course-et-vocabulaire-0987cb2ff84a)
