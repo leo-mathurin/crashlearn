@@ -42,7 +42,7 @@ import numpy as np
 import yaml
 from PIL import Image, ImageDraw
 from scipy import ndimage
-from scipy.spatial import cKDTree
+from scipy.spatial import KDTree
 
 from crashlearn import add_simulator_to_path, tracks
 
@@ -287,7 +287,7 @@ def check(edited: TrackMap, original: TrackMap) -> str | None:
     arc = np.r_[0.0, np.cumsum(step)[:-1]]
     total = arc[-1] + step[-1]
     before = original.centerline[:, :2]
-    pairs = cKDTree(xy).query_pairs(reach, output_type="ndarray")
+    pairs = KDTree(xy).query_pairs(reach, output_type="ndarray")
     if len(pairs):
         i, j = pairs.T
         along = np.abs(arc[i] - arc[j])
@@ -499,5 +499,5 @@ def install(root: Path = VARIANTS_DIR) -> None:
             sim._REPO_ROOT = repo_root
             available.discard(name)
 
-    set_map.variants = True
-    sim.set_map = set_map
+    vars(set_map)["variants"] = True
+    vars(sim)["set_map"] = set_map
