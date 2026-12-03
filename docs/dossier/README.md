@@ -1,16 +1,16 @@
 # Dossier final Crash & Learn (E-42)
 
-Le récit du projet, écrit au fil de l'eau à partir du memlog, pour un lecteur curieux qui ne connaît rien au sujet. Chaque notion arrive au moment où l'histoire en a besoin. Aucun résultat n'est présenté sans sa mesure : chaque chapitre donne ses sources.
+Rapport du projet T-AIA-901, rédigé au fil de l'eau à partir du memlog (`docs/memlog.md`). Il retrace la démarche, les choix, les alternatives écartées et les résultats. Il est rédigé pour être lisible sans connaissance préalable de l'apprentissage par renforcement : chaque notion est définie à sa première apparition. Aucun résultat n'y figure sans sa mesure, et chaque chapitre cite ses sources.
 
-| Chapitre | État |
-|---|---|
-| [1. Le défi : apprendre à conduire à une voiture presque aveugle](01-le-defi.md) | premier jet |
-| [2. Apprendre par essais et erreurs : poser le problème](02-apprendre-par-essais.md) | premier jet |
-| 3. Le premier pilote : comment PPO apprend | à écrire |
-| 4. Le piège du par-cœur | à écrire |
-| 5. La pluie et la fiabilité | à écrire |
-| 6. Mesurer honnêtement | à écrire |
-| 7. Quatre pilotes, quatre idées | à écrire |
-| 8. Le champion face aux adversaires | à écrire (janvier) |
-| 9. Ce qu'on a appris | à écrire |
-| Annexe : l'outillage | à écrire |
+| Chapitre | Contenu | État |
+|---|---|---|
+| [1. Introduction](01-introduction.md) | Contexte, sujet, contraintes, objectifs, organisation | premier jet |
+| [2. Formalisation du problème](02-formalisation.md) | Le MDP : observations, actions, récompense, fins d'épisode | premier jet |
+| 3. Algorithmes | PPO, SAC, PBT : principe, choix, réglages | à écrire |
+| 4. Méthodologie expérimentale | Partitions de circuits, témoin scripté, banc commun, comparaisons statistiques, règle d'abandon | à écrire |
+| 5. Pilotes solo | driver1 (fiabilité), driver2 (vitesse), driver3 (SAC) : démarches et résultats | à écrire |
+| 6. Généralisation et robustesse | Apprentissage par cœur, circuits modifiés, météo | à écrire |
+| 7. Champion et adversité | driver4, ligue, exploiteurs, classement Elo | à écrire (janvier) |
+| 8. Ingénierie et reproductibilité | Architecture du dépôt, CI, supervision W&B, export ONNX, dashboard | à écrire |
+| 9. Discussion et conclusion | Limites, échecs, alternatives écartées, apprentissages | à écrire |
+| Annexes | Glossaire, chronologie des décisions, références | à écrire |
