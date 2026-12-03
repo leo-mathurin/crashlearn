@@ -113,19 +113,35 @@ def verdict(first: str, finish: tuple | None, time: tuple | None) -> str:
     return "non concluant"
 
 
+def next_step(first: str, seeds: int, verdict: str) -> str:
+    """Abandonment rule of E-59: a track that does not beat its reference stops.
+
+    `first` is the track, the second arm its reference. Beating it means a conclusive gain
+    in finishes, or in time with finishes not worse; anything else after MIN_SEEDS training
+    seeds stops the track, noted in the memlog.
+    """
+    if seeds < MIN_SEEDS:
+        return f"compléter ({MIN_SEEDS} seeds au moins)"
+    if verdict in (f"{first} plus fiable", f"{first} plus rapide"):
+        return "poursuivre"
+    return "arrêter"
+
+
 def compare(arms: dict, first: str, second: str) -> dict:
     paired = paired_differences(arms[first], arms[second])
     finish = paired["finish_rate"]
     time = paired["time_s"]
     finish_interval = bootstrap_interval(list(finish.values()))
     time_interval = bootstrap_interval(list(time.values()))
+    decision = verdict(first, finish_interval, time_interval)
     return {
         "first": first,
         "second": second,
         "seeds": sorted(finish),
         "finish_rate": {"mean": _mean(finish), "interval": finish_interval, "per_seed": finish},
         "time_s": {"mean": _mean(time), "interval": time_interval, "per_seed": time},
-        "verdict": verdict(first, finish_interval, time_interval),
+        "verdict": decision,
+        "next_step": next_step(first, len(finish), decision),
     }
 
 
