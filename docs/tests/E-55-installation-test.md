@@ -34,28 +34,28 @@ Statuts :
 | T10 | Vérification commitlint                                   | `uv run pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG` | 🟢     |   |         
 | T11 | Installation des dépendances d'entraînement               | `uv sync --group train`                                                                              | 🟢     |   |         
 | T12 | Installation du groupe inference                          | `uv sync --only-group inference`                                                                     | 🟢     |   |         
-| T13 | Vérification des circuits                                 | `uv run python scripts/track_inventory.py`                                                           | 🟠   | Les champs générés automatiquement ne sont plus synchronisés avec leurs définitions sources et doivent être régénérés. <br/>ERROR: Spa: generated fields out of date |         
-| T14 | Régénération des données des circuits                     | `uv run python scripts/track_inventory.py --write`                                                   | 🟢     |   |         
+| T13 | Vérification des circuits                                 | `uv run python scripts/track_inventory.py`                                                           | 🔴   | `ERROR: Spa: generated fields out of date`. Cause : fins de ligne converties par Git pour Windows, corrigée par #41 (voir section 3) |         
+| T14 | Régénération des données des circuits                     | `uv run python scripts/track_inventory.py --write`                                                   | 🟢     | Contournement à ne pas utiliser : il réécrit `tracks.yaml` avec des empreintes fausses |         
 | T15 | Vérification du chargement des circuits                   | `uv run python scripts/check_track_loading.py`                                                       | 🟢    |   | 
 | T16 | Contrôler le fonctionnement de la simulation de référence | `uv run python scripts/control_race.py`                                                              | 🟢      |   |
 | T17 | Contrôler la simulation avec des paramètres personnalisés | `uv run python scripts/control_race.py --map Austin --cars 4 --seed 1 --output runs/austin.json`     | 🟢      |   |
 | T18| Enregistrer des replays de démonstration       | `uv run python scripts/record_replay.py --demo`       | 🟢 |   | 
-| T19| Lecteur web local de replay | `cd dashboard && bun install && bun start` | 🟢 |   |
+| T19| Lecteur web local de replay | `cd dashboard && bun install && bun start` | ⬜ | `dashboard/` n'existe pas au commit testé : à tester sur `develop` (Bun 1.4 ou plus) |
 
 ## 3. Blocages rencontrés
 
-- Le test T13 a révélé que les champs générés automatiquement ne sont plus synchronisés avec leurs définitions sources et doivent être régénérés. J'ai pour cela regénéré les données des circuits avec la commande `uv run python scripts/track_inventory.py --write` (test T14), ce qui a corrigé le problème.
+- **T13** : `track_inventory.py` signale que les 23 circuits ne correspondent plus à leur empreinte SHA-256 (le message ne cite que Spa). La cause : Git pour Windows convertit par défaut les fins de ligne des fichiers texte à la récupération du dépôt (`core.autocrlf=true`), donc les fichiers des circuits de `vendor/` ne sont plus identiques octet pour octet. `--write` (T14) fait disparaître l'erreur en réécrivant `tracks.yaml` avec les empreintes de cette machine, ce qui casse la vérification chez tous les autres et dans la CI : il ne faut ni l'utiliser ni commiter le résultat. Correction : #41 ajoute un `.gitattributes` qui livre `vendor/` sans conversion et le reste du dépôt en fins de ligne Unix.
 
 ## 4. Bilan
 
 | Indicateur | Résultat |
 |---|---|
-| Tâches réussies | 18|
-| Tâches réussies avec difficulté | 1|
-| Tâches échouées | 0|
-| Tâches non testées | 0|
+| Tâches réussies | 17|
+| Tâches réussies avec difficulté | 0|
+| Tâches échouées | 1 (T13)|
+| Tâches non testées | 1 (T19)|
 | Blocages rencontrés | 1|
-| Blocages corrigés | 1|
+| Blocages corrigés | 1 (#41)|
 
 
 ### Conclusion
@@ -64,9 +64,9 @@ Statuts :
 - [x] L'installation fonctionne sur une machine vierge.
 - [x] Les commandes de vérification fonctionnent.
 - [x] Les hooks Git fonctionnent.
-- [x] Les commandes de gestion des circuits fonctionnent.
+- [ ] Les commandes de gestion des circuits fonctionnent (sous Windows, après #41).
 
-**Résultat du test :** Validé 
+**Résultat du test :** validé sur `main` (7e5deac) sauf T13 et T19. À refaire sur `develop` une fois #41 fusionnée, en reclonant le dépôt, pour valider T13 et T19.
 
-**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge et toutes les étapes ont été validées avec succès. Lors de la regénération des données des circuits le fichier tracks.yaml est mis à jour et dans le cas où nous le commitons, la CI casse. Il est donc important de ne pas commiter ce fichier après la regénération des données des circuits.
+**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge et toutes les étapes ont été validées avec succès. Le seul blocage venait des fins de ligne sous Windows (T13), corrigé par #41.
 
