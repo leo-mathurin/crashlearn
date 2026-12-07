@@ -91,8 +91,8 @@ def build_model(args: argparse.Namespace, env, run: Run):
 
     config: dict = {
         **PPO_CONFIG,
-        "learning_rate": args.learning_rate or PPO_CONFIG["learning_rate"],
-        "clip_range": args.clip_range or PPO_CONFIG["clip_range"],
+        "learning_rate": args.learning_rate,
+        "clip_range": args.clip_range,
     }
     if args.resume:
         return PPO.load(args.resume, env=env, device=args.device)
@@ -221,16 +221,9 @@ def main() -> int:
     parser.add_argument("--wandb-project", default="crashlearn")
     parser.add_argument("--wandb-entity")
     parser.add_argument("--wandb-group")
-    parser.add_argument(
-        "--learning-rate",
-        type=float,
-        default=None,
-        help="override the default learning rate of 3e-4",
-    )
-
-    parser.add_argument(
-        "--clip-range", type=float, default=None, help="override the default clip range of 0.2"
-    )
+    # PBT (E-52) mutates these two; a resumed run keeps the values saved in its checkpoint
+    parser.add_argument("--learning-rate", type=float, default=PPO_CONFIG["learning_rate"])
+    parser.add_argument("--clip-range", type=float, default=PPO_CONFIG["clip_range"])
     args = parser.parse_args()
     if min(args.timesteps, args.n_envs, args.checkpoint_every, args.torch_threads) < 1:
         parser.error("budgets, environment count and thread count must be positive")
@@ -240,9 +233,9 @@ def main() -> int:
         parser.error(f"no checkpoint at {args.initialize_from}")
     if not 0 < args.max_speed <= SPEED_MAX:
         parser.error(f"--max-speed must be in (0, {SPEED_MAX}]")
-    if args.learning_rate is not None and args.learning_rate <= 0:
+    if args.learning_rate <= 0:
         parser.error("--learning-rate must be positive")
-    if args.clip_range is not None and not 0 < args.clip_range <= 1:
+    if not 0 < args.clip_range <= 1:
         parser.error("--clip-range must be in (0, 1]")
     if not 0 <= args.nominal_share <= 1:
         parser.error("--nominal-share must be in [0, 1]")

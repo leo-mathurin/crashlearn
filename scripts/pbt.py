@@ -1,17 +1,23 @@
-"""Population-Based Training (PBT) for Crash & Learn PPO agents."""
+"""Population-Based Training (PBT) for Crash & Learn PPO agents (E-52).
+
+Every generation trains the population, scores each agent on the validation tracks, then the
+weakest agents copy the weights of an elite and perturb its learning rate and clip range.
+
+Arguments this script does not know are passed to every `train_ppo.py` run, so the population
+trains with the current recipe, e.g. `--random-start --weather --max-speed 5`.
+"""
 
 import argparse
 import csv
 import json
-import math
 import random
 import subprocess
 import sys
-from decimal import Decimal
-from fractions import Fraction
 from pathlib import Path
 from statistics import mean
 from typing import Any
+
+from crashlearn.tracks import validation_tracks
 
 # ---------------------------------------------------------------------
 # Configuration
@@ -118,6 +124,7 @@ def build_training_command(
         str(agent["learning_rate"]),
         "--clip-range",
         str(agent["clip_range"]),
+        *args.train_args,
     ]
 
     if agent["checkpoint"] is not None:
@@ -210,77 +217,22 @@ def train_population(
 # ---------------------------------------------------------------------
 
 
-def get_nested_value(data: Any, path: str) -> Any:
-    """Read a dotted JSON path, e.g. summary.mean_score."""
+def score_records(records: list[dict]) -> tuple[float, float]:
+    """Rank on unseen tracks like the common bench (E-59): finishes first, then progress.
 
-    value = data
-
-    for key in path.split("."):
-        if isinstance(value, dict):
-            value = value[key]
-
-        elif isinstance(value, list):
-            value = [item[key] for item in value]
-
-        else:
-            raise ValueError(f"Cannot access {key!r} in score path")
-
-    return value
-
-
-def extract_score(data: Any, score_path: str) -> float | int | Decimal | Fraction:
-    """Extract and aggregate evaluation scores."""
-
-    # Explicit score path provided by the user.
-    if score_path != "auto":
-        values = get_nested_value(data, score_path)
-
-        if not isinstance(values, list):
-            values = [values]
-
-        scores = [float(v) for v in values]
-
-        if not scores:
-            raise ValueError("No evaluation scores found")
-
-        return mean(scores)
-
-    # Locate individual race results.
-    if isinstance(data, dict):
-        results = data.get("results", [data])
-    elif isinstance(data, list):
-        results = data
-    else:
-        raise ValueError("Unexpected evaluation JSON structure")
-
-    if not results:
-        raise ValueError("Evaluation contains no race results")
-
-    # Extract total reward from every race.
-    scores = []
-
-    for result in results:
-        if not isinstance(result, dict):
-            continue
-
-        reward = result.get("total_reward")
-
-        if isinstance(reward, (int, float)):
-            if math.isfinite(reward):
-                scores.append(float(reward))
-
-    if not scores:
-        raise ValueError("No valid total_reward found in evaluation results")
-
-    average_score = mean(scores)
-
+    Mean reward is not used: it depends on the reward version and favours agents that farm
+    it without finishing. Progress separates agents while none of them finishes yet.
+    """
+    validation = [record for record in records if record["split"] == "validation"]
+    if not validation:
+        raise ValueError("Evaluation contains no validation race")
+    finish_rate = mean(record["status"] == "FINISHED" for record in validation)
+    progress = mean(record["progress_laps"] for record in validation)
     print(
-        f"[PBT] Evaluation summary: "
-        f"{len(scores)}/{len(results)} races | "
-        f"Mean reward: {average_score:.4f}"
+        f"[PBT] Evaluation summary: {len(validation)} validation races | "
+        f"finish rate {finish_rate:.3f} | mean progress {progress:.3f} laps"
     )
-
-    return average_score
+    return finish_rate, progress
 
 
 def evaluate_agent(
@@ -288,8 +240,8 @@ def evaluate_agent(
     generation: int,
     args: argparse.Namespace,
     root: Path,
-) -> float | int | Decimal | Fraction:
-    """Evaluate one trained PPO agent."""
+) -> tuple[float, float]:
+    """Evaluate one trained PPO agent on the validation tracks only."""
 
     output_file = root / f"generation_{generation}" / f"agent_{agent['id']}_evaluation.json"
 
@@ -303,6 +255,8 @@ def evaluate_agent(
         "--output",
         str(output_file),
     ]
+    for track in validation_tracks():
+        command.extend(["--map", track])
 
     print(f"[PBT] Evaluating generation {generation}, agent {agent['id']}")
 
@@ -317,11 +271,11 @@ def evaluate_agent(
 
     data = json.loads(output_file.read_text(encoding="utf-8"))
 
-    score = extract_score(data, args.score_path)
+    score = score_records(data)
 
     agent["score"] = score
 
-    print(f"[PBT] Agent {agent['id']} score: {score:.4f}")
+    print(f"[PBT] Agent {agent['id']} score: {score}")
 
     return score
 
@@ -346,21 +300,6 @@ def evaluate_population(
 # ---------------------------------------------------------------------
 # Exploitation and exploration
 # ---------------------------------------------------------------------
-
-
-def select_parents(
-    population: list[dict],
-    elite_count: int,
-) -> list[dict]:
-    """Return the best performing agents."""
-
-    ranked = sorted(
-        population,
-        key=lambda agent: agent["score"],
-        reverse=True,
-    )
-
-    return ranked[:elite_count]
 
 
 def exploit_and_explore(
@@ -458,7 +397,8 @@ def save_history(
         "seed",
         "learning_rate",
         "clip_range",
-        "score",
+        "finish_rate",
+        "mean_progress_laps",
         "checkpoint",
     ]
 
@@ -486,7 +426,8 @@ def save_history(
                     "seed": agent.get("seed"),
                     "learning_rate": agent["learning_rate"],
                     "clip_range": agent["clip_range"],
-                    "score": agent["score"],
+                    "finish_rate": agent["score"][0],
+                    "mean_progress_laps": agent["score"][1],
                     "checkpoint": str(agent["checkpoint"]),
                 }
             )
@@ -516,7 +457,7 @@ def run_pbt(args: argparse.Namespace) -> None:
     if not population:
         raise RuntimeError("PBT population is empty.")
 
-    best_agent = None
+    best_agent: dict[str, Any] | None = None
 
     for generation in range(args.generations):
         print("\n" + "=" * 60)
@@ -529,29 +470,17 @@ def run_pbt(args: argparse.Namespace) -> None:
         # 2. Evaluate the population.
         evaluate_population(population, generation, args, root)
 
-        # 3. Check evaluation results.
-        valid_agents = [
-            agent
-            for agent in population
-            if isinstance(agent.get("score"), (int, float)) and math.isfinite(agent["score"])
-        ]
-
-        if not valid_agents:
-            raise RuntimeError(
-                f"No valid agent score in generation {generation}. "
-                "Check evaluate_population() and extract_score()."
-            )
-
-        print("[PBT] Agent scores:")
+        # 3. Report evaluation results (a failed evaluation has already raised).
+        print("[PBT] Agent scores (finish rate, mean progress):")
         for agent in population:
-            print(f"  Agent {agent['id']}: {agent.get('score', 'MISSING')}")
+            print(f"  Agent {agent['id']}: {agent['score']}")
 
         # 4. Save generation results.
         save_history(population, generation, root)
 
         # 5. Find the generation's best agent.
         generation_best = max(
-            valid_agents,
+            population,
             key=lambda agent: agent["score"],
         )
 
@@ -565,10 +494,10 @@ def run_pbt(args: argparse.Namespace) -> None:
         print(
             f"\n[PBT] Best generation agent: "
             f"{generation_best['id']} "
-            f"(score={generation_best['score']:.4f})"
+            f"(score={generation_best['score']})"
         )
 
-        print(f"[PBT] Global best score: {best_agent['score']:.4f}")
+        print(f"[PBT] Global best score: {best_agent['score']}")
 
         # 7. Stop after the last generation.
         if generation == args.generations - 1:
@@ -590,7 +519,8 @@ def run_pbt(args: argparse.Namespace) -> None:
         {
             "agent": best_agent["id"],
             "generation": best_agent["generation"],
-            "score": best_agent["score"],
+            "finish_rate": best_agent["score"][0],
+            "mean_progress_laps": best_agent["score"][1],
             "learning_rate": best_agent["learning_rate"],
             "clip_range": best_agent["clip_range"],
             "run_dir": str(best_agent["output_dir"]),
@@ -600,7 +530,7 @@ def run_pbt(args: argparse.Namespace) -> None:
 
     print("\n" + "=" * 60)
     print("[PBT] TRAINING COMPLETED")
-    print(f"[PBT] Best score: {best_agent['score']:.4f}")
+    print(f"[PBT] Best score: {best_agent['score']}")
     print(f"[PBT] Best model: {best_agent['checkpoint']}")
     print("=" * 60)
 
@@ -631,14 +561,8 @@ def main() -> None:
         default=Path("runs/pbt"),
     )
 
-    parser.add_argument(
-        "--score-path",
-        type=str,
-        default="auto",
-        help="Dotted path to the scalar evaluation score in JSON",
-    )
-
-    args = parser.parse_args()
+    args, train_args = parser.parse_known_args()
+    args.train_args = train_args
 
     if args.generations < 1:
         parser.error("--generations must be positive")
