@@ -1,4 +1,4 @@
-"""Export one completed PPO run to a tournament agent and check numerical parity."""
+"""Export one completed PPO or SAC run to a tournament agent and check numerical parity."""
 
 import argparse
 import json
@@ -9,11 +9,17 @@ import numpy as np
 import onnxruntime as ort
 import torch
 from gymnasium import spaces
-from stable_baselines3 import PPO
 
 from crashlearn.env import action_to_controls
-from crashlearn.experiments import load_completed_run, provenance, require_empty, sha256
-from crashlearn.export import DeterministicPPO, agent_source, export_onnx
+from crashlearn.experiments import (
+    load_completed_run,
+    load_model,
+    provenance,
+    require_empty,
+    run_algorithm,
+    sha256,
+)
+from crashlearn.export import DeterministicPolicy, agent_source, export_onnx
 from crashlearn.features import FEATURE_SIZE
 
 
@@ -36,13 +42,14 @@ def main() -> int:
         parser.error(str(error))
     current = provenance()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    model = PPO.load(args.run_dir / "model.zip", device="cpu")
+    algo = run_algorithm(manifest)
+    model = load_model(args.run_dir / "model.zip", algo, device="cpu")
     depth = manifest["history_depth"]
     if model.observation_space.shape != (FEATURE_SIZE * depth,):
         parser.error("model observation shape differs from the manifest")
     inputs = np.random.default_rng(0).uniform(-1, 1, (256, FEATURE_SIZE * depth)).astype(np.float32)
     path = args.output_dir / "model.onnx"
-    export_onnx(DeterministicPPO(model.policy), path, torch.from_numpy(inputs[:1]))
+    export_onnx(DeterministicPolicy(model.policy), path, torch.from_numpy(inputs[:1]))
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
@@ -59,6 +66,7 @@ def main() -> int:
     result = {
         **current,
         "source_run_id": manifest["run_id"],
+        "algo": algo,
         "source_model_sha256": manifest["model_sha256"],
         "derivation": manifest.get("derivation"),
         "history_depth": depth,

@@ -1,0 +1,141 @@
+"""SAC training chain for driver3 (E-24), end to end through the PPO scripts. Slow: run by
+the Training and ONNX CI job.
+
+Locally: `uv sync --group train`, then `uv run pytest -m slow tests/test_train_sac.py`.
+"""
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("stable_baselines3")
+ROOT = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.slow
+
+
+def run(script: str, *args) -> subprocess.CompletedProcess:
+    command = [sys.executable, str(ROOT / "scripts" / script), *map(str, args)]
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+
+
+def train(run_dir: Path, *extra) -> subprocess.CompletedProcess:
+    return run(
+        "train_ppo.py",
+        *("--algo", "sac", "--learning-starts", 512, "--max-speed", 5),
+        *("--history-depth", 4, "--seed", 0, "--timesteps", 2048, "--n-envs", 2),
+        *("--checkpoint-every", 1024, "--output-dir", run_dir),
+        *extra,
+    )
+
+
+@pytest.fixture(scope="module")
+def trained(tmp_path_factory) -> Path:
+    run_dir = tmp_path_factory.mktemp("sac")
+    result = train(run_dir)
+    assert result.returncode == 0, result.stderr
+    return run_dir
+
+
+def test_a_sac_run_records_its_algorithm(trained):
+    manifest = json.loads((trained / "manifest.json").read_text())
+    assert manifest["status"] == "completed"
+    assert manifest["driver"] == "sac-h4"
+    assert manifest["config"]["algo"] == "sac"
+    assert manifest["config"]["learning_starts"] == 512
+    assert manifest["timesteps_done"] >= 2048
+    assert any(name.startswith("checkpoints/sac_attempt001_") for name in manifest["checkpoints"])
+
+
+def test_a_sac_run_resumes_but_never_as_ppo(trained, tmp_path):
+    import shutil
+
+    copy = tmp_path / "run"
+    shutil.copytree(trained, copy)
+    refused = run(
+        "train_ppo.py",
+        *("--history-depth", 4, "--seed", 0, "--timesteps", 4096, "--n-envs", 2),
+        *("--output-dir", copy, "--resume", copy / "model.zip"),
+    )
+    assert refused.returncode != 0
+    assert "resume would change algo" in refused.stderr
+    resumed = train(copy, "--resume", copy / "model.zip", "--timesteps", 3072)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads((copy / "manifest.json").read_text())["timesteps_done"] >= 3072
+
+
+def test_a_ppo_run_cannot_initialize_a_sac_run(tmp_path):
+    ppo = tmp_path / "ppo"
+    result = run(
+        "train_ppo.py",
+        *("--history-depth", 1, "--seed", 0, "--timesteps", 64, "--n-envs", 1),
+        *("--output-dir", ppo),
+    )
+    assert result.returncode == 0, result.stderr
+    refused = train(tmp_path / "sac", "--history-depth", 1, "--initialize-from", ppo / "model.zip")
+    assert refused.returncode != 0
+    assert "source algorithm is ppo, not sac" in refused.stderr
+
+
+def test_friction_feature_is_refused_with_sac(tmp_path):
+    refused = train(tmp_path / "sac", "--friction-feature")
+    assert refused.returncode != 0
+    assert "--friction-feature" in refused.stderr
+
+
+def test_evaluating_a_sac_model_twice_gives_the_same_races(trained, tmp_path):
+    def race(output: Path) -> dict:
+        result = run(
+            "evaluate_drivers.py",
+            *("--run-dir", trained, "--output", output, "--map", "IMS"),
+            *("--condition", "nominal", "--seed", 0, "--max-steps", 60),
+        )
+        assert result.returncode == 0, result.stderr
+        return json.loads(output.read_text())[0]
+
+    first, second = race(tmp_path / "a.json"), race(tmp_path / "b.json")
+    assert first["driver"] == "sac-h4"
+    assert first["trajectory_sha256"] == second["trajectory_sha256"]
+
+
+def test_exported_sac_agent_matches_the_policy_on_real_observations(trained, tmp_path):
+    from stable_baselines3 import SAC
+
+    from crashlearn.env import CrashLearnEnv, action_to_controls
+    from crashlearn.history_env import HistoryWrapper
+
+    folder = tmp_path / "driver3"
+    result = run("export_agent.py", "--run-dir", trained, "--output-dir", folder)
+    assert result.returncode == 0, result.stderr
+    assert json.loads((folder / "export.json").read_text())["algo"] == "sac"
+    checked = run("../vendor/simulation/verify_submission.py", "--submission", folder)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    spec = importlib.util.spec_from_file_location("exported_sac_agent", folder / "agent.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    agent = module.Agent()
+    policy = SAC.load(trained / "model.zip", device="cpu")
+    env = HistoryWrapper(CrashLearnEnv(maps="IMS", max_speed=5.0), 4)
+    try:
+        obs, info = env.reset(seed=1)
+        for _ in range(50):
+            expected = policy.predict(obs, deterministic=True)[0]
+            controls = agent.predict(info["raw_obs"], info["step_info"])
+            np.testing.assert_allclose(controls, action_to_controls(expected), atol=6e-5, rtol=0)
+            obs, _, terminated, truncated, info = env.step(expected)
+            if terminated or truncated:
+                obs, info = env.reset(seed=1)
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize("script", ["ablate_progress.py", "zero_opponent_weights.py"])
+def test_ppo_only_derivations_refuse_a_sac_run(trained, tmp_path, script):
+    result = run(script, "--run-dir", trained, "--output-dir", tmp_path / "derived")
+    assert result.returncode != 0
+    assert "only handles PPO runs" in result.stderr or "reactive" in result.stderr

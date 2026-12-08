@@ -1,8 +1,10 @@
-"""Train a PPO driver with a persistent manifest, checkpoints, CSV and optional W&B.
+"""Train a PPO or SAC driver with a persistent manifest, checkpoints, CSV and optional W&B.
 
-Depth 1 is the reactive baseline; depth 4 has memory. Resume into the original output
+Depth 1 is the reactive baseline; depth 4 has memory. `--algo sac` trains driver3 (E-24) on
+the same environment, history and run records as PPO. Resume into the original output
 folder with a larger target budget. Each attempt keeps its own logs. Environment RNG and
-partial rollouts are not restored, so a resumed run is not an exact replay.
+partial rollouts are not restored, nor is the SAC replay buffer, so a resumed run is not an
+exact replay.
 """
 
 import argparse
@@ -14,12 +16,14 @@ from typing import Any, TypedDict
 from crashlearn import map_cache
 from crashlearn.env import SPEED_MAX, CrashLearnEnv
 from crashlearn.experiments import (
+    ALGORITHMS,
     FROZEN_CONFIG,
     Run,
     allow_sb3_saves,
     attach_wandb,
     checkpoint_step,
     initialization_source,
+    load_model,
     sha256,
 )
 from crashlearn.history_env import FrictionWrapper, HistoryWrapper
@@ -47,6 +51,21 @@ PPO_CONFIG: PPOConfig = {
     "gae_lambda": 0.95,
     "clip_range": 0.2,
     "policy_kwargs": {"net_arch": [256, 256], "log_std_init": -1.0},
+}
+
+# driver3 (E-24). Off-policy: one gradient step per interaction (`gradient_steps=-1` does as
+# many steps as the vectorized step collected). 300 000 transitions of 4 x 126 float32
+# inputs hold about 1.2 GB, observations and next observations included.
+SAC_CONFIG: dict[str, Any] = {
+    "buffer_size": 300_000,
+    "batch_size": 256,
+    "learning_rate": 3e-4,
+    "gamma": 0.99,
+    "tau": 0.005,
+    "train_freq": 1,
+    "gradient_steps": -1,
+    "ent_coef": "auto",
+    "policy_kwargs": {"net_arch": [256, 256]},
 }
 
 
@@ -87,13 +106,23 @@ def copy_policy(source, model) -> None:
 
 
 def build_model(args: argparse.Namespace, env, run: Run):
-    from stable_baselines3 import PPO
+    from stable_baselines3 import PPO, SAC
 
     if args.resume:
-        return PPO.load(args.resume, env=env, device=args.device)
-    model = PPO("MlpPolicy", env, seed=args.seed, device=args.device, **PPO_CONFIG)
+        return load_model(args.resume, args.algo, env=env, device=args.device)
+    if args.algo == "sac":
+        model = SAC(
+            "MlpPolicy",
+            env,
+            seed=args.seed,
+            device=args.device,
+            learning_starts=args.learning_starts,
+            **SAC_CONFIG,
+        )
+    else:
+        model = PPO("MlpPolicy", env, seed=args.seed, device=args.device, **PPO_CONFIG)
     if args.initialize_from:
-        source = PPO.load(args.initialize_from, device=args.device)
+        source = load_model(args.initialize_from, args.algo, device=args.device)
         copy_policy(source, model)
         run.manifest["initialization"] = {
             **args.initialization,
@@ -161,7 +190,7 @@ def train(args: argparse.Namespace, run: Run) -> None:
         checkpoints = TrackedCheckpoint(
             save_freq=max(args.checkpoint_every // args.n_envs, 1),
             save_path=str(run.directory / "checkpoints"),
-            name_prefix=f"ppo_attempt{run.number:03d}",
+            name_prefix=f"{args.algo}_attempt{run.number:03d}",
         )
         model.learn(
             total_timesteps=args.timesteps - model.num_timesteps,
@@ -175,6 +204,13 @@ def train(args: argparse.Namespace, run: Run) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--algo", choices=ALGORITHMS, default="ppo")
+    parser.add_argument(
+        "--learning-starts",
+        type=int,
+        default=10_000,
+        help="SAC: interactions collected before the first gradient step",
+    )
     parser.add_argument("--history-depth", type=int, required=True, choices=(1, 4))
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--timesteps", type=int, required=True)
@@ -229,8 +265,20 @@ def main() -> int:
         parser.error("--nominal-share must be in [0, 1]")
     if args.fixed_map_workers and args.n_envs % len(train_tracks()):
         parser.error("--fixed-map-workers needs n-envs to be a multiple of training track count")
+    if args.learning_starts < 0:
+        parser.error("--learning-starts must be non-negative")
+    if args.algo == "sac" and args.friction_feature:
+        # copy_policy widens the first layer by one input column; a SAC critic also reads
+        # the action after the observation, so that column would land in the wrong place
+        parser.error("--friction-feature is a PPO measurement (E-23), not available with SAC")
+    algo_config = (
+        {**SAC_CONFIG, "learning_starts": args.learning_starts}
+        if args.algo == "sac"
+        else PPO_CONFIG
+    )
     config = {
-        **PPO_CONFIG,
+        "algo": args.algo,
+        **algo_config,
         "n_envs": args.n_envs,
         "device": args.device,
         "fixed_map_workers": args.fixed_map_workers,
@@ -243,7 +291,7 @@ def main() -> int:
     }
     try:
         args.initialization = (
-            initialization_source(args.initialize_from, args.history_depth)
+            initialization_source(args.initialize_from, args.history_depth, args.algo)
             if args.initialize_from
             else None
         )

@@ -33,8 +33,11 @@ FROZEN_ON_RESUME = (
     *PREPROCESSING_KEYS,
     "reward_sha256",
 )
+# Stable-Baselines3 algorithms a run can train (E-24: SAC for driver3).
+ALGORITHMS = ("ppo", "sac")
 # Frozen training settings, with their value in manifests written before the key existed.
 FROZEN_CONFIG = {
+    "algo": "ppo",
     "n_envs": None,
     "fixed_map_workers": False,
     "max_speed": 10.0,
@@ -135,7 +138,22 @@ def load_completed_run(run_dir: Path) -> dict:
     return manifest
 
 
-def initialization_source(checkpoint: Path, history_depth: int) -> dict:
+def run_algorithm(manifest: dict) -> str:
+    """The algorithm of a run; manifests written before SAC existed are PPO runs."""
+    return manifest.get("config", {}).get("algo", FROZEN_CONFIG["algo"])
+
+
+def load_model(path: Path, algo: str, **kwargs):
+    """Load a Stable-Baselines3 checkpoint with the class of the algorithm that saved it."""
+    from stable_baselines3 import PPO, SAC
+
+    classes = {"ppo": PPO, "sac": SAC}
+    if algo not in classes:
+        raise ValueError(f"unknown algorithm {algo!r}, known: {ALGORITHMS}")
+    return classes[algo].load(path, **kwargs)
+
+
+def initialization_source(checkpoint: Path, history_depth: int, algo: str = "ppo") -> dict:
     """The run whose recorded weights start a new run, checked like a reload.
 
     The checkpoint must be the final model or a periodic checkpoint recorded by the
@@ -153,6 +171,8 @@ def initialization_source(checkpoint: Path, history_depth: int) -> dict:
         raise ValueError(f"{checkpoint} does not match a checkpoint recorded by {run_dir}")
     if manifest["history_depth"] != history_depth:
         raise ValueError(f"{run_dir}: source history depth is {manifest['history_depth']}")
+    if run_algorithm(manifest) != algo:
+        raise ValueError(f"{run_dir}: source algorithm is {run_algorithm(manifest)}, not {algo}")
     current = provenance()
     for key in PREPROCESSING_KEYS:
         if manifest[key] != current[key]:
@@ -206,7 +226,7 @@ class Run:
             manifest = {
                 **current,
                 "run_id": uuid.uuid4().hex,
-                "driver": f"ppo-h{history_depth}",
+                "driver": f"{config.get('algo', FROZEN_CONFIG['algo'])}-h{history_depth}",
                 "train_seed": seed,
                 "history_depth": history_depth,
                 "config": config,
@@ -415,7 +435,9 @@ def attach_wandb(logger, run: Run, *, project, entity, group, mode):
             if not self.enabled:
                 return
             try:
-                artifact = wandb.Artifact(f"ppo-{manifest['run_id']}", type="checkpoint")
+                artifact = wandb.Artifact(
+                    f"{run_algorithm(manifest)}-{manifest['run_id']}", type="checkpoint"
+                )
                 artifact.add_file(str(path))
                 remote.log_artifact(artifact)
             except Exception as error:

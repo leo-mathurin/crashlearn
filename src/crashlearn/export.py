@@ -14,19 +14,33 @@ SPEED_MID = (SPEED_MAX + SPEED_MIN) / 2
 SPEED_HALF = (SPEED_MAX - SPEED_MIN) / 2
 
 
-class DeterministicPPO(torch.nn.Module):
+class DeterministicPolicy(torch.nn.Module):
+    """The deterministic action of a PPO or SAC policy, as `model.predict` returns it.
+
+    PPO outputs the Gaussian mean, clipped to the action space. SAC squashes its action with
+    tanh into [-1, 1] and `predict` rescales it to [low, high]: with a speed limit, the high
+    bound of the speed is below 1, so the rescaling is part of the exported graph (E-24).
+    """
+
     action_low: torch.Tensor
     action_high: torch.Tensor
 
     def __init__(self, policy):
         super().__init__()
         self.policy = policy
+        self.squash = bool(policy.squash_output)
         self.register_buffer("action_low", torch.as_tensor(policy.action_space.low.copy()))
         self.register_buffer("action_high", torch.as_tensor(policy.action_space.high.copy()))
 
     def forward(self, observations):
         actions = self.policy._predict(observations, deterministic=True)
+        if self.squash:  # resolved when tracing: a PPO graph is unchanged
+            actions = self.action_low + (actions + 1.0) * 0.5 * (self.action_high - self.action_low)
         return torch.maximum(torch.minimum(actions, self.action_high), self.action_low)
+
+
+# The name of the exporter before SAC (E-24), kept for the scripts and tests that use it.
+DeterministicPPO = DeterministicPolicy
 
 
 def export_onnx(policy: torch.nn.Module, path: Path, sample_input: torch.Tensor) -> None:

@@ -13,15 +13,15 @@ from typing import Any
 from crashlearn import MAX_DECISIONS
 from crashlearn.env import OBS_SIZE, CrashLearnEnv, controls_to_action
 from crashlearn.evaluation import CONDITIONS, EVAL_SEEDS, ScriptedPilot, campaign, evaluate
-from crashlearn.experiments import load_completed_run, provenance
+from crashlearn.experiments import load_completed_run, load_model, provenance, run_algorithm
 from crashlearn.history_env import FrictionWrapper, HistoryWrapper
 
 
-class PPOPilot:
-    def __init__(self, path: Path):
-        from stable_baselines3 import PPO
+class ModelPilot:
+    """A trained PPO or SAC model, driving deterministically."""
 
-        self.model = PPO.load(path, device="cpu")
+    def __init__(self, path: Path, algo: str = "ppo"):
+        self.model = load_model(path, algo, device="cpu")
         shape = self.model.observation_space.shape
         assert shape is not None
         self.depth = shape[0] // OBS_SIZE
@@ -67,10 +67,10 @@ def load_submission(folder: Path) -> tuple[SubmissionPilot, dict]:
     return SubmissionPilot(folder), metadata
 
 
-def load_run(run_dir: Path) -> tuple[PPOPilot, dict]:
+def load_run(run_dir: Path) -> tuple[ModelPilot, dict]:
     manifest = load_completed_run(run_dir)
     model = run_dir / "model.zip"
-    pilot = PPOPilot(model)
+    pilot = ModelPilot(model, run_algorithm(manifest))
     if pilot.depth != manifest["history_depth"]:
         raise ValueError(f"{model}: depth {pilot.depth}, manifest {manifest['history_depth']}")
     metadata = {

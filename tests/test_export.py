@@ -64,6 +64,32 @@ def test_export_keeps_the_trained_action_bounds(tmp_path):
         env.close()
 
 
+def test_sac_export_rescales_its_squashed_actions_like_predict(tmp_path):
+    """E-24: SAC squashes into [-1, 1], predict rescales to the speed-limited space."""
+    sb3 = pytest.importorskip("stable_baselines3")
+    from crashlearn.env import CrashLearnEnv
+    from crashlearn.features import FEATURE_SIZE
+
+    env = CrashLearnEnv(max_speed=5.0)
+    try:
+        model = sb3.SAC("MlpPolicy", env, device="cpu", seed=0, buffer_size=1_000)
+        inputs = np.random.default_rng(0).uniform(-1, 1, (256, FEATURE_SIZE)).astype(np.float32)
+        expected = model.predict(inputs, deterministic=True)[0]
+        policy = export.DeterministicPolicy(model.policy)
+        assert policy.squash
+        path = tmp_path / "sac.onnx"
+        export.export_onnx(policy, path, torch.from_numpy(inputs[:1]))
+        session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        (actual,) = session.run(None, {session.get_inputs()[0].name: inputs})
+        assert isinstance(actual, np.ndarray)
+        np.testing.assert_allclose(actual, expected, atol=TORCH_ONNX_ATOL, rtol=0)
+        high = model.policy.action_space.high
+        assert high[0] < 1.0  # the speed limit: without the rescaling, the parity fails
+        assert np.all(actual <= high + TORCH_ONNX_ATOL)
+    finally:
+        env.close()
+
+
 class _FullThrottle:
     """Stands for the ONNX session: always the highest speed command, straight ahead."""
 

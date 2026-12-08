@@ -116,6 +116,41 @@ garder ces réglages. `--friction-feature` ajoute `friction_current` en entrée,
 mesure seulement : un tel modèle ne s'exporte pas. Commande complète dans
 [les résultats E-23](results/e-23/README.md#provenance).
 
+## SAC (driver3, E-24)
+
+`--algo sac` entraîne un SAC de Stable-Baselines3 avec la même chaîne que PPO :
+environnement, historique, manifest, checkpoints, reprise, W&B, export et évaluation.
+
+```bash
+uv run python scripts/train_ppo.py --algo sac --history-depth 4 --seed 0 \
+  --timesteps 1000000 --n-envs 8 --device cuda --random-start --weather --max-speed 5 \
+  --output-dir runs/e-24/pilot-sac-h4-seed0
+```
+
+- **Réglages** (`SAC_CONFIG`) : réseau `[256, 256]` pour l'acteur et les critiques,
+  `lr` 3e-4, lots de 256, `tau` 0,005, `gamma` 0,99, entropie réglée automatiquement.
+- **Une mise à jour par interaction** (`train_freq` 1, `gradient_steps` -1) : chaque pas
+  vectorisé de `n` environnements donne `n` mises à jour. Le GPU aide donc beaucoup plus
+  que pour PPO.
+- **Mémoire de rejeu** de 300 000 transitions, soit environ 1,2 Go avec 4 observations de
+  126 valeurs, observation suivante comprise. `--learning-starts`, 10 000 par défaut, fixe le
+  nombre d'interactions collectées avant la première mise à jour.
+- **Algorithme enregistré** : le manifest garde `config.algo` et `driver` (`sac-h4`). Les
+  anciens manifests sans `algo` sont des runs PPO. Une reprise ou une initialisation refuse
+  un autre algorithme.
+- **Reprise.** Elle recharge l'acteur, les critiques et leurs optimiseurs, mais pas la mémoire
+  de rejeu, qui repart vide.
+- **Export.** SAC écrase son action par tanh dans [-1, 1], puis `predict` la ramène aux bornes
+  de l'espace d'action. Avec `--max-speed` sous 10 m/s, la borne haute de la vitesse est sous 1.
+  `export.DeterministicPolicy` intègre donc cette remise à l'échelle au graphe ONNX, et la
+  parité à 1e-5 est contrôlée comme pour PPO.
+- **Pas encore pour SAC** :
+  - `--friction-feature`, refusé, car la première couche d'un critique lit aussi l'action ;
+  - `ablate_progress.py` et `zero_opponent_weights.py`, qui ne modifient que le
+    `mlp_extractor` de PPO et refusent un run SAC.
+
+  Il faudra les adapter avant de livrer driver3.
+
 ## Export et contrôle
 
 ```bash

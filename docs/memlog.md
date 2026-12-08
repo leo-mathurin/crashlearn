@@ -254,3 +254,7 @@ Retour de Léo après essai : voitures saccadées, ouverture lente, panneaux qui
 ## 2026-11-19 · [Évaluation] Le 400/400 de driver1 est une mesure sur les cartes de sélection
 
 Correction de l'entrée du 2026-11-10 sur driver1. Les quatre cartes de validation ont servi à choisir l'ablation de la progression et le plafond de 4,75 m/s ; les seeds 200 à 299 ne changent que le bruit du moteur. Le 400/400 est donc optimiste : il décrit les cartes de sélection, pas la généralisation, qui se jugera sur les circuits test scellés. Pourquoi : remarque de méthode de Thibaud sur #19. Au passage, `--initialize-from` exige désormais un checkpoint enregistré par un run au même prétraitement, comme une reprise. Détails : `docs/results/driver1/README.md`.
+
+## 2026-12-08 · [Entraînement] SAC pour driver3 : support dans la chaîne commune et run pilote (E-24)
+
+`train_ppo.py --algo sac` entraîne driver3 avec la même chaîne que PPO : environnement, historique de 4 observations, reward v1, manifest, reprise, export ONNX et évaluation (`docs/experiments.md`). L'export remet à l'échelle l'action écrasée par tanh, sinon un pilote plafonné sortirait des vitesses fausses. Un premier run pilote, sur le PC de Thibaud (RTX 5060 Laptop), mesure le débit et vérifie que SAC apprend. Il ne conclut rien : le protocole de comparaison avec PPO sera figé ici avant les runs de campagne. Pourquoi : SAC était prévu en comparaison de PPO dès le 16/09, et réutiliser la chaîne garde les runs comparables et leur provenance vérifiable.
