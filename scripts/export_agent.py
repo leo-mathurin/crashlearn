@@ -16,6 +16,7 @@ from crashlearn.experiments import (
     load_model,
     provenance,
     require_empty,
+    run_action_repeat,
     run_algorithm,
     sha256,
 )
@@ -62,7 +63,8 @@ def main() -> int:
     if args.friction_exponent is not None:
         reference = action_to_controls(action_space.high)[0]
         friction_cap = {"reference_mps": reference, "exponent": args.friction_exponent}
-    (args.output_dir / "agent.py").write_text(agent_source(depth, friction_cap))
+    repeat = run_action_repeat(manifest)
+    (args.output_dir / "agent.py").write_text(agent_source(depth, friction_cap, repeat))
     result = {
         **current,
         "source_run_id": manifest["run_id"],
@@ -77,6 +79,7 @@ def main() -> int:
         "parity_atol": 1e-5,
         "opset": 17,
         "friction_speed_cap": friction_cap,
+        "action_repeat": repeat,
         "files": {p.name: sha256(p) for p in sorted(args.output_dir.iterdir()) if p.is_file()},
     }
     (args.output_dir / "export.json").write_text(json.dumps(result, indent=2) + "\n")

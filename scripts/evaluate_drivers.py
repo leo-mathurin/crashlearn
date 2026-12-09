@@ -13,24 +13,42 @@ from typing import Any
 from crashlearn import MAX_DECISIONS
 from crashlearn.env import OBS_SIZE, CrashLearnEnv, controls_to_action
 from crashlearn.evaluation import CONDITIONS, EVAL_SEEDS, ScriptedPilot, campaign, evaluate
-from crashlearn.experiments import load_completed_run, load_model, provenance, run_algorithm
-from crashlearn.history_env import FrictionWrapper, HistoryWrapper
+from crashlearn.experiments import (
+    load_completed_run,
+    load_model,
+    provenance,
+    run_action_repeat,
+    run_algorithm,
+)
+from crashlearn.history_env import FrictionWrapper, HistoryWrapper, holds_decision
 
 
 class ModelPilot:
-    """A trained PPO or SAC model, driving deterministically."""
+    """A trained PPO or SAC model, driving deterministically.
 
-    def __init__(self, path: Path, algo: str = "ppo"):
+    With `action_repeat` k > 1 (E-24), it decides every k steps and holds its command in
+    between, by the same rule as the exported agent.
+    """
+
+    def __init__(self, path: Path, algo: str = "ppo", action_repeat: int = 1):
         self.model = load_model(path, algo, device="cpu")
         shape = self.model.observation_space.shape
         assert shape is not None
         self.depth = shape[0] // OBS_SIZE
+        self.action_repeat = action_repeat
+        self.held: tuple[int | None, object] | None = None
 
     def reset(self) -> None:
-        pass
+        self.held = None
 
     def act(self, obs, info):
-        return self.model.predict(obs, deterministic=True)[0]
+        step = info.get("step_count")
+        if self.held is not None and holds_decision(step, self.action_repeat, self.held[0]):
+            self.held = (step, self.held[1])
+            return self.held[1]
+        action = self.model.predict(obs, deterministic=True)[0]
+        self.held = (step, action)
+        return action
 
 
 class SubmissionPilot:
@@ -70,7 +88,7 @@ def load_submission(folder: Path) -> tuple[SubmissionPilot, dict]:
 def load_run(run_dir: Path) -> tuple[ModelPilot, dict]:
     manifest = load_completed_run(run_dir)
     model = run_dir / "model.zip"
-    pilot = ModelPilot(model, run_algorithm(manifest))
+    pilot = ModelPilot(model, run_algorithm(manifest), run_action_repeat(manifest))
     if pilot.depth != manifest["history_depth"]:
         raise ValueError(f"{model}: depth {pilot.depth}, manifest {manifest['history_depth']}")
     metadata = {

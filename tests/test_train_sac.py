@@ -139,3 +139,73 @@ def test_ppo_only_derivations_refuse_a_sac_run(trained, tmp_path, script):
     result = run(script, "--run-dir", trained, "--output-dir", tmp_path / "derived")
     assert result.returncode != 0
     assert "only handles PPO runs" in result.stderr or "reactive" in result.stderr
+
+
+@pytest.fixture(scope="module")
+def repeated(tmp_path_factory) -> Path:
+    run_dir = tmp_path_factory.mktemp("sac-repeat")
+    result = train(
+        run_dir,
+        *("--action-repeat", 4, "--n-steps-return", 3, "--gamma", 0.98),
+        *("--timesteps", 1024, "--checkpoint-every", 512),
+    )
+    assert result.returncode == 0, result.stderr
+    return run_dir
+
+
+def test_a_repeated_action_run_records_its_settings(repeated):
+    config = json.loads((repeated / "manifest.json").read_text())["config"]
+    assert (config["action_repeat"], config["n_steps"], config["gamma"]) == (4, 3, 0.98)
+
+
+def test_action_repeat_and_its_returns_are_sac_settings(tmp_path):
+    refused = run(
+        "train_ppo.py",
+        *("--history-depth", 1, "--seed", 0, "--timesteps", 64, "--n-envs", 1),
+        *("--output-dir", tmp_path / "ppo", "--action-repeat", 4),
+    )
+    assert refused.returncode != 0
+    assert "SAC settings" in refused.stderr
+
+
+def test_exported_repeated_agent_holds_like_the_evaluated_pilot(repeated, tmp_path):
+    """The agent decides on the same steps as ModelPilot and sends the same commands."""
+    spec = importlib.util.spec_from_file_location(
+        "evaluate_drivers", ROOT / "scripts" / "evaluate_drivers.py"
+    )
+    assert spec is not None and spec.loader is not None
+    evaluate_drivers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluate_drivers)
+
+    from crashlearn.env import CrashLearnEnv, action_to_controls
+    from crashlearn.history_env import HistoryWrapper
+
+    folder = tmp_path / "driver3"
+    result = run("export_agent.py", "--run-dir", repeated, "--output-dir", folder)
+    assert result.returncode == 0, result.stderr
+    assert json.loads((folder / "export.json").read_text())["action_repeat"] == 4
+    checked = run("../vendor/simulation/verify_submission.py", "--submission", folder)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    spec = importlib.util.spec_from_file_location("exported_repeat_agent", folder / "agent.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    agent = module.Agent()
+    pilot, _ = evaluate_drivers.load_run(repeated)
+    assert pilot.action_repeat == 4
+    env = HistoryWrapper(CrashLearnEnv(maps="IMS", max_speed=5.0), 4)
+    try:
+        obs, info = env.reset(seed=1)
+        pilot.reset()
+        commands = []
+        for _ in range(40):
+            expected = pilot.act(obs, info)
+            controls = agent.predict(info["raw_obs"], info["step_info"])
+            np.testing.assert_allclose(controls, action_to_controls(expected), atol=6e-5, rtol=0)
+            commands.append(tuple(np.round(controls, 6)))
+            obs, _, terminated, truncated, info = env.step(expected)
+            assert not (terminated or truncated)
+    finally:
+        env.close()
+    for start in range(0, 40, 4):
+        assert len(set(commands[start : start + 4])) == 1

@@ -7,7 +7,7 @@ import pytest
 from crashlearn.env import OBS_SIZE, CrashLearnEnv, controls_to_action
 from crashlearn.features import build_features
 from crashlearn.history import CarHistory
-from crashlearn.history_env import HistoryWrapper
+from crashlearn.history_env import ActionRepeat, HistoryWrapper, holds_decision
 
 ACTION = controls_to_action(3.0, 0.1)
 
@@ -99,3 +99,43 @@ def test_training_stacks_equal_what_a_submission_rebuilds(stacked):
         rebuilt = agent_history.push(raw, info["step_info"], build_features(raw))
         assert np.array_equal(obs, rebuilt)
         obs, _, _, _, info = stacked.step(ACTION)
+
+
+def test_action_repeat_sums_the_rewards_of_the_held_steps():
+    """E-24: one decision drives four 20 Hz steps and gets their summed reward."""
+    plain = HistoryWrapper(CrashLearnEnv(maps="example"))
+    try:
+        obs, _ = plain.reset(seed=0)
+        rewards, last = [], None
+        for _ in range(4):
+            last, reward, *_, info = plain.step(ACTION)
+            rewards.append(reward)
+        assert info["step_count"] == 4
+        repeated = ActionRepeat(plain, 4)
+        assert np.array_equal(repeated.reset(seed=0)[0], obs)
+        obs, reward, _, _, info = repeated.step(ACTION)
+        assert info["step_count"] == 4
+        assert reward == pytest.approx(sum(rewards))
+        assert np.array_equal(obs, last)
+    finally:
+        plain.close()
+
+
+def test_action_repeat_stops_at_the_end_of_the_episode():
+    env = ActionRepeat(HistoryWrapper(CrashLearnEnv(maps="example", max_episode_steps=6)), 4)
+    try:
+        env.reset(seed=0)
+        assert env.step(ACTION)[3] is False
+        _, _, _, truncated, info = env.step(ACTION)
+        assert truncated and info["step_count"] == 6
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize(
+    ("step", "held", "holds"),
+    [(1, 0, True), (3, 2, True), (4, 3, False), (2, 0, False), (None, 0, False), (1, None, False)],
+)
+def test_a_decision_is_held_only_between_multiples_of_the_repeat(step, held, holds):
+    assert holds_decision(step, 4, held) is holds
+    assert holds_decision(step, 1, held) is False

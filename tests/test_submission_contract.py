@@ -140,7 +140,11 @@ def test_agent_is_the_generated_source(submission_dir):
     from crashlearn.export import agent_source
 
     exported = json.loads((submission_dir / "export.json").read_text())
-    expected = agent_source(exported["history_depth"], exported.get("friction_speed_cap"))
+    expected = agent_source(
+        exported["history_depth"],
+        exported.get("friction_speed_cap"),
+        exported.get("action_repeat", 1),
+    )
     delivered = ast.parse((submission_dir / "agent.py").read_text(encoding="utf-8"))
     assert ast.dump(delivered) == ast.dump(ast.parse(expected))
 

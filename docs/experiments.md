@@ -151,6 +151,36 @@ uv run python scripts/train_ppo.py --algo sac --history-depth 4 --seed 0 \
 
   Il faudra les adapter avant de livrer driver3.
 
+### Répétition d'action et sonde du critique (E-24)
+
+À 20 Hz, une consigne tenue un seul pas change à peine la vitesse : de 2,00 à 2,48 m/s
+pour une consigne de 5 m/s. Le critique de SAC ne distingue donc pas les vitesses, et le
+pilote reste vers 2 m/s (diagnostic du 2026-12-09 dans `docs/memlog.md`).
+
+```bash
+uv run python scripts/train_ppo.py --algo sac --action-repeat 4 --n-steps-return 3 \
+  --gamma 0.98 --history-depth 4 --seed 0 --timesteps 125000 --checkpoint-every 62500 \
+  --n-envs 8 --device cuda --random-start --weather --max-speed 5 --output-dir <run>
+uv run python scripts/probe_sac.py --run-dir <run> --output <run>/probe.json
+```
+
+- **`--action-repeat k`** (1 par défaut, SAC seulement) : chaque décision est tenue k pas
+  de 20 Hz (`history_env.ActionRepeat`), avec les rewards additionnées. L'historique
+  garde toutes les frames de 20 Hz. `--timesteps` et `--checkpoint-every` comptent alors
+  des décisions, soit environ k pas simulés chacune.
+- **Même règle à l'inférence** : `ModelPilot` et l'`agent.py` exporté décident aux pas
+  multiples de k et tiennent leur consigne entre deux décisions, voiture par voiture
+  (`history_env.holds_decision`). Un trou dans les pas, ou un pas inconnu, fait décider
+  tout de suite. `export.json` enregistre `action_repeat` ; à k = 1, `agent.py` est
+  identique à celui d'avant l'option.
+- **`--n-steps-return`** (retour sur n décisions, `n_steps` de SB3) et **`--gamma`**
+  (par décision) : réglages SAC enregistrés dans `config`.
+- **`scripts/probe_sac.py`** mesure chaque checkpoint sur les circuits **train** seulement :
+  - le critique, sur des états fixes tirés du pilote scripté : (Q à 5 m/s − Q à 2 m/s),
+    divisé par l'écart entre ses deux têtes, et la vitesse qu'il préfère ;
+  - la conduite : une course déterministe par circuit train, départ officiel, nominal,
+    2000 décisions au plus.
+
 ## Export et contrôle
 
 ```bash

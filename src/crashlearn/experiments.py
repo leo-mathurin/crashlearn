@@ -44,6 +44,7 @@ FROZEN_CONFIG = {
     "random_start": False,
     "weather": None,
     "friction_feature": False,
+    "action_repeat": 1,
 }
 
 
@@ -141,6 +142,11 @@ def load_completed_run(run_dir: Path) -> dict:
 def run_algorithm(manifest: dict) -> str:
     """The algorithm of a run; manifests written before SAC existed are PPO runs."""
     return manifest.get("config", {}).get("algo", FROZEN_CONFIG["algo"])
+
+
+def run_action_repeat(manifest: dict) -> int:
+    """Simulator steps per decision (E-24); runs older than the setting decide every step."""
+    return manifest.get("config", {}).get("action_repeat", FROZEN_CONFIG["action_repeat"])
 
 
 def load_model(path: Path, algo: str, **kwargs):

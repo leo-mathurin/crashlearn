@@ -258,3 +258,24 @@ Correction de l'entrée du 2026-11-10 sur driver1. Les quatre cartes de validati
 ## 2026-12-08 · [Entraînement] SAC pour driver3 : support dans la chaîne commune et run pilote (E-24)
 
 `train_ppo.py --algo sac` entraîne driver3 avec la même chaîne que PPO : environnement, historique de 4 observations, reward v1, manifest, reprise, export ONNX et évaluation (`docs/experiments.md`). L'export remet à l'échelle l'action écrasée par tanh, sinon un pilote plafonné sortirait des vitesses fausses. Un premier run pilote, sur le PC de Thibaud (RTX 5060 Laptop), mesure le débit et vérifie que SAC apprend. Il ne conclut rien : le protocole de comparaison avec PPO sera figé ici avant les runs de campagne. Pourquoi : SAC était prévu en comparaison de PPO dès le 16/09, et réutiliser la chaîne garde les runs comparables et leur provenance vérifiable.
+
+## 2026-12-09 · [Évaluation] SAC de driver3 : diagnostic du run 2M et protocole de criblage figé (E-24)
+
+Le run SAC de 2 000 000 interactions (h4, 5 m/s, départs aléatoires, météo, seed 0) finit 0/12 en validation. Évalués sans hasard, aucun de ses checkpoints de 200k à 2M ne finit non plus un circuit train au départ officiel ; le meilleur, 500k, parcourt 0,38 tour sur les 15 circuits train. La consigne de vitesse reste vers 2 m/s sur 5. Le critique est presque plat en vitesse (à 500k, Q −7,0 de 2 à 5 m/s), avec un écart de 2 à 7 entre ses deux têtes. Cause mesurée : à 20 Hz, une consigne de 5 m/s tenue un pas fait passer la voiture de 2,00 à 2,48 m/s, soit environ 0,05 de Q, très en dessous de cet écart. C'est le problème de discrétisation temporelle du Q-learning (Tallec, Blier et Ollivier, 2019). Après 550k, l'argmax du critique dérive vers 0 puis −1 m/s. Pistes jugées avec une seconde revue (Fable) : la répétition d'action, appliquée aussi par l'agent exporté, passe en premier. Le biais tanh, gSDE, TQC et la répétition à l'entraînement seule sont écartés. Le masquage de la progression attend #37.
+
+Protocole figé avant les runs. Socle commun : SAC, h4, seed 0, 8 environnements, GPU, départs aléatoires, météo, 5 m/s, 500 000 pas simulés par config, une mise à jour par décision. C0 est le témoin, soit les checkpoints du run 2M. Les quatre configs testées :
+
+- C1 : k = 4, γ = 0,99 ;
+- C2 : k = 2, γ = 0,99 ;
+- C3 : k = 4, retour sur 3 décisions ;
+- C4 : k = 4, γ = 0,98.
+
+Mesures par `scripts/probe_sac.py` à 250 000 et 500 000 pas simulés, circuits train seulement.
+
+Une config est retenue si, à 500 000 pas :
+- (Q 5 m/s − Q 2 m/s) / écart des têtes dépasse 1 ;
+- la vitesse que préfère le critique dépasse 4 m/s ;
+- la progression moyenne au départ officiel atteint au moins 1,5 fois celle de C0 (0,38 tour, donc 0,57) ;
+- cette progression ne baisse pas entre 250 000 et 500 000 pas.
+
+Départage : la plus forte progression, puis la config la plus simple. Une seule seed : c'est un criblage, pas une comparaison. La validation n'est pas utilisée pour choisir. Pourquoi : un critique qui ne voit pas la vitesse rend vaine une campagne plus longue.

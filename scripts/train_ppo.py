@@ -26,7 +26,7 @@ from crashlearn.experiments import (
     load_model,
     sha256,
 )
-from crashlearn.history_env import FrictionWrapper, HistoryWrapper
+from crashlearn.history_env import ActionRepeat, FrictionWrapper, HistoryWrapper
 from crashlearn.tracks import train_tracks
 from crashlearn.weather import WeatherConfig
 
@@ -69,6 +69,16 @@ SAC_CONFIG: dict[str, Any] = {
 }
 
 
+def sac_config(args: argparse.Namespace) -> dict[str, Any]:
+    """SAC_CONFIG with this run's settings; SB3 `n_steps` is the n-step return."""
+    return {
+        **SAC_CONFIG,
+        "gamma": args.gamma if args.gamma is not None else SAC_CONFIG["gamma"],
+        "n_steps": args.n_steps_return,
+        "learning_starts": args.learning_starts,
+    }
+
+
 def make_env(depth: int, track: str | None, config: dict):
     def build():
         map_cache.install()
@@ -82,6 +92,8 @@ def make_env(depth: int, track: str | None, config: dict):
             ),
             depth,
         )
+        if config["action_repeat"] > 1:
+            env = ActionRepeat(env, config["action_repeat"])
         return FrictionWrapper(env) if config["friction_feature"] else env
 
     return build
@@ -116,8 +128,7 @@ def build_model(args: argparse.Namespace, env, run: Run):
             env,
             seed=args.seed,
             device=args.device,
-            learning_starts=args.learning_starts,
-            **SAC_CONFIG,
+            **sac_config(args),
         )
     else:
         model = PPO("MlpPolicy", env, seed=args.seed, device=args.device, **PPO_CONFIG)
@@ -211,6 +222,17 @@ def main() -> int:
         default=10_000,
         help="SAC: interactions collected before the first gradient step",
     )
+    parser.add_argument(
+        "--action-repeat",
+        type=int,
+        default=1,
+        help="SAC: hold each decision for this many 20 Hz steps; --timesteps and "
+        "--checkpoint-every then count decisions",
+    )
+    parser.add_argument(
+        "--n-steps-return", type=int, default=1, help="SAC: n-step return of the critic"
+    )
+    parser.add_argument("--gamma", type=float, help="SAC: discount per decision (default 0.99)")
     parser.add_argument("--history-depth", type=int, required=True, choices=(1, 4))
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--timesteps", type=int, required=True)
@@ -271,11 +293,15 @@ def main() -> int:
         # copy_policy widens the first layer by one input column; a SAC critic also reads
         # the action after the observation, so that column would land in the wrong place
         parser.error("--friction-feature is a PPO measurement (E-23), not available with SAC")
-    algo_config = (
-        {**SAC_CONFIG, "learning_starts": args.learning_starts}
-        if args.algo == "sac"
-        else PPO_CONFIG
-    )
+    if args.algo != "sac" and (
+        args.action_repeat != 1 or args.n_steps_return != 1 or args.gamma is not None
+    ):
+        parser.error("--action-repeat, --n-steps-return and --gamma are SAC settings (E-24)")
+    if args.action_repeat < 1 or args.n_steps_return < 1:
+        parser.error("--action-repeat and --n-steps-return must be positive")
+    if args.gamma is not None and not 0 < args.gamma < 1:
+        parser.error("--gamma must be in (0, 1)")
+    algo_config = sac_config(args) if args.algo == "sac" else PPO_CONFIG
     config = {
         "algo": args.algo,
         **algo_config,
@@ -288,6 +314,7 @@ def main() -> int:
         if args.weather
         else None,
         "friction_feature": args.friction_feature,
+        "action_repeat": args.action_repeat,
     }
     try:
         args.initialization = (
