@@ -279,3 +279,22 @@ Une config est retenue si, à 500 000 pas :
 - cette progression ne baisse pas entre 250 000 et 500 000 pas.
 
 Départage : la plus forte progression, puis la config la plus simple. Une seule seed : c'est un criblage, pas une comparaison. La validation n'est pas utilisée pour choisir. Pourquoi : un critique qui ne voit pas la vitesse rend vaine une campagne plus longue.
+
+## 2026-12-09 · [Évaluation] Criblage SAC de driver3 : aucune config ne passe la règle figée (E-24)
+
+Résultats à 500 000 pas simulés, sur les 15 circuits train au départ officiel, avec 2000 décisions au plus (`runs/e-24/screen-*/probe.json`, hors Git). C0, le témoin, fait 0,38 tour.
+
+| Config | Progression | Fin des courses | (Q5 − Q2) / écart | Vitesse préférée |
+|---|---|---|---|---|
+| C1 (k = 4) | 0,29 tour | 11 temps écoulés, 4 DNF | −0,92 | 0 m/s |
+| C2 (k = 2) | **0,60 tour**, contre 0,14 à 250k | 12 temps écoulés, 3 DNF, consigne médiane 2,5 m/s | −0,23 | 1 m/s |
+| C3 (k = 4, n = 3) | 0,22 tour | — | −1,71 | −2 m/s |
+| C4 (k = 4, γ = 0,98) | 0,22 tour | 14 DNF | −0,55 | −2 m/s |
+
+C2 est la seule config à passer le critère de conduite. Aucune ne passe le critère du critique, donc aucune n'est retenue.
+
+Deux limites du protocole, constatées après coup :
+- À pas simulés égaux, k = 4 fait quatre fois moins de mises à jour que C0 : 125 000 contre 500 000. Elle a aussi tourné quatre fois moins longtemps (12 min contre 45).
+- Les états de la sonde du critique viennent du pilote scripté. Il roule plus vite que SAC : ces états ne sont pas ceux où la politique décide, et le critique peut y préférer freiner à raison.
+
+Pourquoi : on consigne le résultat tel quel ; toute suite passe par un nouveau protocole.
