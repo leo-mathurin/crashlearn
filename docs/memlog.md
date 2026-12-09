@@ -298,3 +298,15 @@ Deux limites du protocole, constatées après coup :
 - Les états de la sonde du critique viennent du pilote scripté. Il roule plus vite que SAC : ces états ne sont pas ceux où la politique décide, et le critique peut y préférer freiner à raison.
 
 Pourquoi : on consigne le résultat tel quel ; toute suite passe par un nouveau protocole.
+
+## 2026-12-09 · [Évaluation] SAC de driver3 : protocole du run long k = 2, figé avant le run (E-24)
+
+Choix de Thibaud après le criblage : on prolonge C2 seul. Réglages :
+- SAC, h4, seed 0, 8 environnements, GPU, départs aléatoires, météo, 5 m/s ;
+- k = 2, γ = 0,99, retour sur 1 décision ;
+- buffer de 750 000 décisions, environ 3 Go : il couvre la moitié du run ;
+- 1 500 000 décisions, soit environ 3 000 000 pas simulés, avec un checkpoint toutes les 125 000 décisions.
+
+Sélection, uniquement sur les circuits train : chaque checkpoint et le modèle final passent par `scripts/probe_sac.py`. On retient la plus forte progression moyenne au départ officiel, puis le moins de DNF, puis le plus tôt. Le critère du critique est publié mais ne sert pas à choisir : ses états viennent du pilote scripté.
+
+Le checkpoint retenu court ensuite une seule fois en validation : 4 circuits, nominal, seeds 0 à 2, 8000 décisions (`evaluate_drivers.py --checkpoint`). Aucun autre choix n'est fait sur la validation. Une seule seed, donc le résultat décrit ce run ; il ne prouve pas que k = 2 est meilleur. Pourquoi : C2 est la seule config qui conduise mieux que le témoin ; un buffer plus grand évite l'oubli observé à 300 000 dans le run 2M.

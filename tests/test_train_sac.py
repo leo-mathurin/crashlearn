@@ -146,7 +146,7 @@ def repeated(tmp_path_factory) -> Path:
     run_dir = tmp_path_factory.mktemp("sac-repeat")
     result = train(
         run_dir,
-        *("--action-repeat", 4, "--n-steps-return", 3, "--gamma", 0.98),
+        *("--action-repeat", 4, "--n-steps-return", 3, "--gamma", 0.98, "--buffer-size", 4096),
         *("--timesteps", 1024, "--checkpoint-every", 512),
     )
     assert result.returncode == 0, result.stderr
@@ -155,7 +155,8 @@ def repeated(tmp_path_factory) -> Path:
 
 def test_a_repeated_action_run_records_its_settings(repeated):
     config = json.loads((repeated / "manifest.json").read_text())["config"]
-    assert (config["action_repeat"], config["n_steps"], config["gamma"]) == (4, 3, 0.98)
+    settings = ("action_repeat", "n_steps", "gamma", "buffer_size")
+    assert tuple(config[k] for k in settings) == (4, 3, 0.98, 4096)
 
 
 def test_action_repeat_and_its_returns_are_sac_settings(tmp_path):
@@ -209,3 +210,23 @@ def test_exported_repeated_agent_holds_like_the_evaluated_pilot(repeated, tmp_pa
         env.close()
     for start in range(0, 40, 4):
         assert len(set(commands[start : start + 4])) == 1
+
+
+def test_a_recorded_checkpoint_can_be_raced_but_not_another_file(repeated, tmp_path):
+    name = "sac_attempt001_512_steps.zip"
+    raced = run(
+        "evaluate_drivers.py",
+        *("--run-dir", repeated, "--checkpoint", name, "--output", tmp_path / "a.json"),
+        *("--map", "IMS", "--condition", "nominal", "--seed", 0, "--max-steps", 40),
+    )
+    assert raced.returncode == 0, raced.stderr
+    record = json.loads((tmp_path / "a.json").read_text())[0]
+    assert record["checkpoint"] == name
+    manifest = json.loads((repeated / "manifest.json").read_text())
+    assert record["model_sha256"] == manifest["checkpoints"][f"checkpoints/{name}"]
+    refused = run(
+        "evaluate_drivers.py",
+        *("--run-dir", repeated, "--checkpoint", "missing.zip", "--output", tmp_path / "b.json"),
+    )
+    assert refused.returncode != 0
+    assert "not a checkpoint recorded" in refused.stderr

@@ -75,6 +75,7 @@ def sac_config(args: argparse.Namespace) -> dict[str, Any]:
         **SAC_CONFIG,
         "gamma": args.gamma if args.gamma is not None else SAC_CONFIG["gamma"],
         "n_steps": args.n_steps_return,
+        "buffer_size": args.buffer_size or SAC_CONFIG["buffer_size"],
         "learning_starts": args.learning_starts,
     }
 
@@ -233,6 +234,9 @@ def main() -> int:
         "--n-steps-return", type=int, default=1, help="SAC: n-step return of the critic"
     )
     parser.add_argument("--gamma", type=float, help="SAC: discount per decision (default 0.99)")
+    parser.add_argument(
+        "--buffer-size", type=int, help="SAC: replay buffer, in decisions (default 300 000)"
+    )
     parser.add_argument("--history-depth", type=int, required=True, choices=(1, 4))
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--timesteps", type=int, required=True)
@@ -294,9 +298,16 @@ def main() -> int:
         # the action after the observation, so that column would land in the wrong place
         parser.error("--friction-feature is a PPO measurement (E-23), not available with SAC")
     if args.algo != "sac" and (
-        args.action_repeat != 1 or args.n_steps_return != 1 or args.gamma is not None
+        args.action_repeat != 1
+        or args.n_steps_return != 1
+        or args.gamma is not None
+        or args.buffer_size is not None
     ):
-        parser.error("--action-repeat, --n-steps-return and --gamma are SAC settings (E-24)")
+        parser.error(
+            "--action-repeat, --n-steps-return, --gamma and --buffer-size are SAC settings (E-24)"
+        )
+    if args.buffer_size is not None and args.buffer_size < 1:
+        parser.error("--buffer-size must be positive")
     if args.action_repeat < 1 or args.n_steps_return < 1:
         parser.error("--action-repeat and --n-steps-return must be positive")
     if args.gamma is not None and not 0 < args.gamma < 1:
