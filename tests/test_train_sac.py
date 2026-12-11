@@ -81,10 +81,11 @@ def test_a_ppo_run_cannot_initialize_a_sac_run(tmp_path):
     assert "source algorithm is ppo, not sac" in refused.stderr
 
 
-def test_friction_feature_is_refused_with_sac(tmp_path):
-    refused = train(tmp_path / "sac", "--friction-feature")
+@pytest.mark.parametrize("option", ["--friction-feature", "--progress-blind"])
+def test_ppo_only_recipes_are_refused_with_sac(tmp_path, option):
+    refused = train(tmp_path / "sac", option)
     assert refused.returncode != 0
-    assert "--friction-feature" in refused.stderr
+    assert option in refused.stderr
 
 
 def test_evaluating_a_sac_model_twice_gives_the_same_races(trained, tmp_path):
