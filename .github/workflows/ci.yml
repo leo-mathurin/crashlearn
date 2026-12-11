@@ -108,5 +108,5 @@ jobs:
               python -m pip install -c constraints.txt gymnasium stable-baselines3 wandb ty &&
               ty check --output-format github &&
               python -m pytest -m "slow or not slow" tests/test_train_ppo.py tests/test_export.py \
-                tests/test_submission_contract.py tests/test_input_mask.py
+                tests/test_submission_contract.py tests/test_input_mask.py tests/test_pbt.py
             '
