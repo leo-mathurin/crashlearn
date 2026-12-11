@@ -199,6 +199,11 @@ Les essais de course et de prédiction sur des observations réelles complètent
 fois `friction_current ** k`, lu dans `info` ; `export.json` enregistre la borne. driver1
 utilise k = 0,5 ([résultats](results/e-49/README.md)).
 
+`--checkpoint <fichier>` (E-24) exporte un checkpoint de `checkpoints/` au lieu de
+`model.zip`, comme `evaluate_drivers.py --checkpoint`. Le fichier doit avoir le hash que le
+manifest a enregistré ; `export.json` le note dans `source_model_sha256`, avec
+`source_checkpoint`, et `check_deliverables.py` le relie à son run.
+
 Le modèle ONNX utilise l'opset 17 et le chemin d'export TorchScript explicite de la version
 PyTorch épinglée. Il conserve les poids dans un vrai fichier externe, même pour les petits
 MLP. Les fichiers des modèles livrés se versionnent sans Git LFS (`docs/remise.md`).

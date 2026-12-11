@@ -139,6 +139,21 @@ def load_completed_run(run_dir: Path) -> dict:
     return manifest
 
 
+def run_model(run_dir: Path, manifest: dict, checkpoint: str | None = None) -> tuple[Path, str]:
+    """The final model of a run, or one of its recorded checkpoints, with its hash (E-24).
+
+    Raises ValueError for a file the manifest does not record: its provenance is unknown.
+    """
+    if checkpoint is None:
+        return run_dir / "model.zip", manifest["model_sha256"]
+    name = f"checkpoints/{checkpoint}"
+    model = run_dir / name
+    recorded = manifest.get("checkpoints", {}).get(name)
+    if recorded is None or not model.is_file() or sha256(model) != recorded:
+        raise ValueError(f"{name} is not a checkpoint recorded by this run")
+    return model, recorded
+
+
 def run_algorithm(manifest: dict) -> str:
     """The algorithm of a run; manifests written before SAC existed are PPO runs."""
     return manifest.get("config", {}).get("algo", FROZEN_CONFIG["algo"])

@@ -230,3 +230,24 @@ def test_a_recorded_checkpoint_can_be_raced_but_not_another_file(repeated, tmp_p
     )
     assert refused.returncode != 0
     assert "not a checkpoint recorded" in refused.stderr
+
+
+def test_a_recorded_checkpoint_can_be_exported_but_not_another_file(repeated, tmp_path):
+    name = "sac_attempt001_512_steps.zip"
+    folder = tmp_path / "driver3"
+    exported = run(
+        "export_agent.py", "--run-dir", repeated, "--checkpoint", name, "--output-dir", folder
+    )
+    assert exported.returncode == 0, exported.stderr
+    record = json.loads((folder / "export.json").read_text())
+    manifest = json.loads((repeated / "manifest.json").read_text())
+    assert record["source_model_sha256"] == manifest["checkpoints"][f"checkpoints/{name}"]
+    assert record["source_checkpoint"] == name
+    assert record["source_model_sha256"] != manifest["model_sha256"]
+    refused = run(
+        "export_agent.py",
+        *("--run-dir", repeated, "--checkpoint", "missing.zip", "--output-dir", tmp_path / "x"),
+    )
+    assert refused.returncode != 0
+    assert "not a checkpoint recorded" in refused.stderr
+    assert not (tmp_path / "x").exists()

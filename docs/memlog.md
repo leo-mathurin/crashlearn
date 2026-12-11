@@ -310,3 +310,29 @@ Choix de Thibaud après le criblage : on prolonge C2 seul. Réglages :
 Sélection, uniquement sur les circuits train : chaque checkpoint et le modèle final passent par `scripts/probe_sac.py`. On retient la plus forte progression moyenne au départ officiel, puis le moins de DNF, puis le plus tôt. Le critère du critique est publié mais ne sert pas à choisir : ses états viennent du pilote scripté.
 
 Le checkpoint retenu court ensuite une seule fois en validation : 4 circuits, nominal, seeds 0 à 2, 8000 décisions (`evaluate_drivers.py --checkpoint`). Aucun autre choix n'est fait sur la validation. Une seule seed, donc le résultat décrit ce run ; il ne prouve pas que k = 2 est meilleur. Pourquoi : C2 est la seule config qui conduise mieux que le témoin ; un buffer plus grand évite l'oubli observé à 300 000 dans le run 2M.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : le run long k = 2 finit 7 courses sur 12 en validation (E-24)
+
+Run `sac-h4-k2-seed0-3m-d` (commit `8c14097`, propre), mené au bout selon le protocole du 2026-12-09. Deux essais précédents avaient été arrêtés à la main ; l'un d'eux, relancé à l'identique, a suivi exactement la même courbe jusqu'à 600 000 décisions : à seed égale, le run est reproductible. Récompense moyenne par épisode d'entraînement : −181 à 225 000 décisions, +976 à 600 000, environ +1 240 vers 870 000, puis une baisse jusqu'à +540 à 1 500 000.
+
+Sonde sur les 15 circuits train, au départ officiel, 2000 décisions au plus (`runs/e-24/sac-h4-k2-seed0-3m-d/probe.json`, hors Git) :
+
+| Décisions | Progression | DNF | (Q5 − Q2) / écart | Vitesse préférée |
+|---|---|---|---|---|
+| 125 000 | 0,14 tour | 15/15 | −0,51 | 0 m/s |
+| 250 000 | 0,60 tour | 3/15 | −0,23 | 1 m/s |
+| 500 000 | 1,11 tour | 0/15 | 0,22 | 4 m/s |
+| 875 000 | 1,22 tour | 0/15 | 0,44 | 5 m/s |
+| **1 125 000** | **1,22 tour** | **0/15** | 0,67 | 5 m/s |
+| 1 375 000 | 0,87 tour | 7/15 | 0,67 | 5 m/s |
+| 1 500 000 (final) | 1,05 tour | 2/15 | 0,74 | 5 m/s |
+
+En 2000 décisions (100 s), 1,22 tour représente environ 480 m, soit près de 4,8 m/s de moyenne pour une limite de 5 m/s. Le critique préfère désormais la vitesse maximale : la répétition d'action a levé le blocage diagnostiqué le 2026-12-09. La règle figée retient le checkpoint de 1 125 000 décisions.
+
+Validation, mesurée une seule fois (4 circuits, nominal, seeds 0 à 2) : **7 courses finies sur 12**, contre 0 sur 12 pour le run 2M.
+- Spielberg : 3/3, environ 211 s, tours de 70,3 à 70,6 s ;
+- YasMarina : 3/3, environ 246 s, tours de 81,9 à 82,3 s ;
+- Sochi : 1/3 en 287 s ; les deux autres sortent de piste vers 0,99 tour ;
+- Montreal : 0/3, sortie de piste toujours vers 0,62 tour.
+
+Les échecs ont lieu à des endroits fixes : ce sont des passages que le pilote ne sait pas prendre, pas des sorties au hasard. Après 1 250 000 décisions, la conduite se dégrade, au moment où le buffer de 750 000 décisions est plein, comme dans le run 2M au remplissage de son buffer de 300 000. Ce n'est pas démontré ; un buffer qui couvrirait tout le run demanderait environ 6 Go. Une seule seed : le résultat décrit ce run. `export_agent.py --checkpoint` exporte désormais un checkpoint enregistré, avec son empreinte, que `check_deliverables.py` relie déjà à son manifest. Pourquoi : premier driver3 qui finit des courses ; on consigne le résultat avant toute livraison.

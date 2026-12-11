@@ -19,7 +19,7 @@ from crashlearn.experiments import (
     provenance,
     run_action_repeat,
     run_algorithm,
-    sha256,
+    run_model,
 )
 from crashlearn.history_env import FrictionWrapper, HistoryWrapper, holds_decision
 
@@ -89,14 +89,7 @@ def load_submission(folder: Path) -> tuple[SubmissionPilot, dict]:
 def load_run(run_dir: Path, checkpoint: str | None = None) -> tuple[ModelPilot, dict]:
     """The final model of a completed run, or one of its recorded checkpoints (E-24)."""
     manifest = load_completed_run(run_dir)
-    model = run_dir / "model.zip"
-    model_sha256 = manifest["model_sha256"]
-    if checkpoint is not None:
-        name = f"checkpoints/{checkpoint}"
-        model = run_dir / name
-        model_sha256 = manifest.get("checkpoints", {}).get(name)
-        if model_sha256 is None or not model.is_file() or sha256(model) != model_sha256:
-            raise ValueError(f"{name} is not a checkpoint recorded by this run")
+    model, model_sha256 = run_model(run_dir, manifest, checkpoint)
     pilot = ModelPilot(model, run_algorithm(manifest), run_action_repeat(manifest))
     if pilot.depth != manifest["history_depth"]:
         raise ValueError(f"{model}: depth {pilot.depth}, manifest {manifest['history_depth']}")

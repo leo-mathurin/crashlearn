@@ -18,6 +18,7 @@ from crashlearn.experiments import (
     require_empty,
     run_action_repeat,
     run_algorithm,
+    run_model,
     sha256,
 )
 from crashlearn.export import DeterministicPolicy, agent_source, export_onnx
@@ -29,6 +30,9 @@ def main() -> int:
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
+        "--checkpoint", help="a file of the run's checkpoints/ instead of model.zip (E-24)"
+    )
+    parser.add_argument(
         "--friction-exponent",
         type=float,
         help="E-49: bound the speed at the model limit times friction_current ** exponent",
@@ -39,12 +43,13 @@ def main() -> int:
     try:
         manifest = load_completed_run(args.run_dir)
         require_empty(args.output_dir)
+        model_path, model_sha256 = run_model(args.run_dir, manifest, args.checkpoint)
     except ValueError as error:
         parser.error(str(error))
     current = provenance()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     algo = run_algorithm(manifest)
-    model = load_model(args.run_dir / "model.zip", algo, device="cpu")
+    model = load_model(model_path, algo, device="cpu")
     depth = manifest["history_depth"]
     if model.observation_space.shape != (FEATURE_SIZE * depth,):
         parser.error("model observation shape differs from the manifest")
@@ -69,7 +74,8 @@ def main() -> int:
         **current,
         "source_run_id": manifest["run_id"],
         "algo": algo,
-        "source_model_sha256": manifest["model_sha256"],
+        "source_model_sha256": model_sha256,
+        "source_checkpoint": args.checkpoint,
         "derivation": manifest.get("derivation"),
         "history_depth": depth,
         "action_low": action_space.low.tolist(),
