@@ -348,3 +348,9 @@ Le checkpoint retenu, exporté par `export_agent.py --checkpoint` (commit `949f1
 | driver3 (SAC) | 51/72 | Sochi 284,9 ; Spielberg 211,3 ; YasMarina 246,2 |
 
 Pour driver3, Spielberg et YasMarina passent dans toutes les conditions (36/36), et Sochi passe 15 fois sur 18. Montreal échoue toujours (0/18) : vers 0,63 tour en nominal, et dès 0,06 tour avec une adhérence de 0,7. Sur les circuits qu'il finit, driver3 va à peu près aussi vite que driver1, qui reste plus fiable. En nominal, l'agent ONNX finit 8 courses sur 12, contre 7 pour le modèle SB3 : une course à Sochi diverge à partir d'un écart d'arrondi. Le décompte de la mesure figée reste 7 sur 12. Pourquoi : savoir où en est driver3 par rapport aux pilotes livrés avant toute livraison.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : réplication du run long k = 2 à la seed 1, protocole figé avant le run (E-24)
+
+Le 7 sur 12 de la seed 0 repose sur un seul run. On relance la même recette (entrée du 2026-12-09) avec la seed 1 : k = 2, γ = 0,99, buffer de 750 000 décisions, 1 500 000 décisions, un checkpoint toutes les 125 000. La sélection se fait comme pour la seed 0, sur les circuits train seulement : la plus forte progression au départ officiel, puis le moins de DNF, puis le plus tôt. Le checkpoint retenu court ensuite une seule fois en validation (4 circuits, nominal, seeds 0 à 2), puis, exporté, sur le banc des 6 conditions (entrée précédente).
+
+Pour driver3, on gardera celle des deux seeds dont le checkpoint retenu a la meilleure progression sur train. La validation sert à décrire, pas à départager. Pourquoi : savoir si le résultat de la seed 0 tient sans choisir sur la validation.
