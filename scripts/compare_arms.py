@@ -3,7 +3,8 @@
 Reads the `<arm>-seed<N>.json` files of a results folder (`results_artifact.py fetch`
 first) and prints, for each `--pair FIRST SECOND`, FIRST minus SECOND: finish rate and lap
 time on nominal races of never-trained circuits (validation and the E-60 bench), 95 %
-bootstrap interval, verdict by the rule of E-18. `--json` also writes the full numbers.
+bootstrap interval, verdict by the rule of E-18, and the next step by the abandonment rule
+of E-59 (FIRST is the track, SECOND its reference). `--json` also writes the full numbers.
 
     uv run python scripts/compare_arms.py docs/results/e-57 \\
         --pair h4 h1 --pair h4-dropout h4 --json docs/results/e-57/bootstrap.json
@@ -47,8 +48,8 @@ def main() -> int:
         "graine de calcul 0. Écart de chrono positif : le premier bras est plus lent.",
         "",
         "| Comparaison | Seeds | Écart d'arrivée (IC à 95 %) "
-        "| Écart de chrono (IC à 95 %) | Verdict |",
-        "|---|---:|---|---|---|",
+        "| Écart de chrono (IC à 95 %) | Verdict | Suite (E-59) |",
+        "|---|---:|---|---|---|---|",
     ]
     results = []
     for first, second in args.pair:
@@ -57,7 +58,8 @@ def main() -> int:
         lines.append(
             f"| `{first} − {second}` | {len(r['seeds'])} | "
             f"{interval(r['finish_rate']['interval'], 100, ' pts')} | "
-            f"{interval(r['time_s']['interval'], unit=' s')} | {r['verdict']} |"
+            f"{interval(r['time_s']['interval'], unit=' s')} | {r['verdict']} | "
+            f"{r['next_step']} |"
         )
     print("\n".join(lines))
     if args.json:
