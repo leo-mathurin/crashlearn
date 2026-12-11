@@ -17,6 +17,11 @@ Le [projet Linear Crash & Learn](https://linear.app/e-hamilton/project/crash-and
 - [Qualité du code et livraison](https://linear.app/e-hamilton/document/qualite-du-code-et-livraison-1da5f06a62ac)
 - [Infrastructure, stockage et reproductibilité](https://linear.app/e-hamilton/document/infrastructure-stockage-et-reproductibilite-9553c0c81bbc)
 - [Station Ubuntu et image Docker GPU](docs/station-gpu.md)
+- [Suivi des entraînements, reprise et export ONNX](docs/experiments.md)
+- [MDP et reward](docs/mdp.md)
+- [Banc d'évaluation commun et classement des pilotes](docs/bench.md)
+- [Expérience E-18 : apport de la mémoire pour driver2](docs/results/e-18/README.md)
+- [driver1 : 400/400 courses finies en validation nominale](docs/results/driver1/README.md)
 - [Dashboard de course et vocabulaire](https://linear.app/e-hamilton/document/dashboard-de-course-et-vocabulaire-0987cb2ff84a)
 
 ## Développement
@@ -57,6 +62,7 @@ Qualité : ce sont exactement les commandes exécutées par la CI (`.github/work
 ```bash
 uv run ruff check .
 uv run ruff format --check .      # `uv run ruff format .` pour corriger
+uv run --locked ty check          # src/, scripts/ et tests/
 uv run pytest                     # exclut les tests marqués slow et gpu
 uv run pytest -m slow             # tests longs, hors CI
 ```
@@ -64,15 +70,15 @@ uv run pytest -m slow             # tests longs, hors CI
 Hooks Git, à installer une fois par clone (`uv` doit être dans le `PATH`) :
 
 ```bash
-uv run pre-commit install         # hooks pre-commit (ruff check --fix, ruff format) et commit-msg
+uv run pre-commit install         # hooks pre-commit (Ruff et ty) et commit-msg
 uv run pre-commit run --all-files
 # rejoue le dernier message de commit
 uv run pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG
 ```
 
-Les hooks sont déclarés en `repo: local` et appellent `uv run --locked ruff …` : ils utilisent les versions de `uv.lock`, les mêmes qu'en CI. Il n'existe pas de second environnement géré par pre-commit, donc aucune dérive de version n'est possible. En contrepartie, `uv` est nécessaire pour committer, et un lock périmé bloque le commit comme il bloque la CI. Seul le hook `commitlint` fait exception : il vient du dépôt [commitlint-pre-commit-hook](https://github.com/alessandrojcm/commitlint-pre-commit-hook), épinglé par `rev`, et tourne sous Node. **Node n'est pas requis sur la machine** : pre-commit installe la version demandée (22.12) dans son propre environnement, à la première installation des hooks (environ 9 s). Sa version est épinglée à deux endroits, qui doivent rester alignés : le `rev` du hook et `COMMITLINT_VERSION` dans `.github/workflows/commitlint.yml`.
+Les hooks Ruff et ty appellent `uv run --locked` et utilisent les versions de `uv.lock`, comme la CI. Il n'existe pas de second environnement géré par pre-commit, donc aucune dérive de version n'est possible. En contrepartie, `uv` est nécessaire pour committer, et un lock périmé bloque le commit comme il bloque la CI. Seul le hook `commitlint` fait exception : il vient du dépôt [commitlint-pre-commit-hook](https://github.com/alessandrojcm/commitlint-pre-commit-hook), épinglé par `rev`, et tourne sous Node. **Node n'est pas requis sur la machine** : pre-commit installe la version demandée (22.12) dans son propre environnement, à la première installation des hooks (environ 9 s). Sa version est épinglée à deux endroits, qui doivent rester alignés : le `rev` du hook et `COMMITLINT_VERSION` dans `.github/workflows/commitlint.yml`.
 
-Périmètre des fichiers : il est défini **uniquement** dans `[tool.ruff]` de `pyproject.toml`, `vendor/` étant exclu. Les hooks lancent exactement les commandes de la CI sur `.`, sans filtre propre ; un fichier Python non suivi et non ignoré est donc lui aussi vérifié.
+Ruff et ty lisent leur périmètre dans `pyproject.toml`. Ty couvre `src/`, `scripts/` et `tests/` et résout les imports du simulateur depuis `vendor/`. Les agents sous `submission/` sont générés et vérifiés par le contrôle de livraison.
 
 Markdown : Ruff 0.16 inclut les `*.md` et ne reformate **que** les blocs de code `python`, `py` et `pycon`. La prose et les blocs `bash`, `toml` ou sans langage ne sont pas touchés, et un bloc Python invalide est laissé tel quel. Ce comportement est volontaire : il garde les exemples de la doc cohérents. Pour préserver la mise en forme d'un bloc, utiliser `# fmt: off` dans le bloc, ou un autre langage.
 
@@ -112,15 +118,31 @@ uv run python scripts/track_inventory.py --write    # régénère assets et geom
 uv run python scripts/check_track_loading.py        # set_map + reset + 20 décisions sur chaque carte
 ```
 
+Pilote scripté de contrôle ([docs/scripted_driver.md](docs/scripted_driver.md)). C'est un témoin de diagnostic, pas un livrable.
+
+```bash
+uv run python scripts/control_race.py                          # 5 cartes train, 3 tours, seed 0 → runs/control_race.json
+uv run python scripts/control_race.py --map Austin --cars 4 --seed 1 --output runs/austin.json
+```
+
+## Dashboard de course
+
+Lecteur web local de replays, dans une scène 3D ([dashboard/README.md](dashboard/README.md)). Il demande [Bun](https://bun.sh).
+
+```bash
+uv run python scripts/record_replay.py --demo    # 3 replays de démonstration dans replays/
+cd dashboard && bun install && bun start         # http://localhost:5173
+```
+
 ## Intégration continue
 
-GitHub Actions lance deux jobs, **Ruff** et **Pytest**, sur chaque PR et chaque push vers `develop` et `main`. Le workflow **Commitlint** s'exécute sur chaque PR et à chaque modification de son titre.
+GitHub Actions lance trois jobs, **Ruff**, **Pytest** et **Training and ONNX**, sur chaque PR et chaque push vers `develop` et `main`. Pour une PR empilée sur une autre branche, les lancer à la main (`gh workflow run ci.yml --ref <branche>`). Le workflow **Commitlint** s'exécute sur chaque PR et à chaque modification de son titre.
 - Il vérifie le **titre de la PR suivi de ` (#N)`**, c'est-à-dire le titre du commit que GitHub crée lors d'une fusion en squash. Le titre de la PR doit donc tenir en 93 caractères environ.
 - Il vérifie aussi **chaque commit** de la PR (hors commits de fusion), sans exception pour les fixup. Tant que le dépôt autorise aussi les fusions par merge commit et par rebase, ces commits peuvent arriver tels quels sur `develop`.
-- Réglage recommandé : fusion en squash uniquement, avec le titre de la PR (`PR_TITLE`) comme titre de commit. Ce réglage n'est pas encore appliqué. Une fois en place, seul le titre de la PR ferait foi, et la vérification des commits pourrait se limiter au refus des fixup.
+- Fusion en squash, avec le titre de la PR comme titre de commit, **sauf** pour toute PR qui ajoute un manifest de run, une dérivation ou un export, et pour la promotion `develop` → `main` : celles-ci se fusionnent en merge commit, sinon `check_deliverables.py --git` ne retrouve plus les commits de provenance (memlog du 2026-11-20). Le dépôt doit donc garder les deux modes de fusion, et la vérification de chaque commit reste nécessaire.
 - Le job Commitlint n'utilise pas `uv` : il installe Node 22.12 et commitlint avec `npm`, aux versions épinglées dans le workflow.
 - L'environnement des jobs Ruff et Pytest est installé avec `uv sync --locked` : la CI échoue si `uv.lock` n'est plus aligné sur `pyproject.toml`. Après toute modification des dépendances, lancer `uv lock` et committer le lock.
-- La CI n'installe ni torch ni CUDA.
+- Le job Ruff lance aussi ty dans l'environnement léger, sans torch ni CUDA. Training and ONNX relance ty dans l'image officielle avec PyTorch CPU et les dépendances d'entraînement, puis vérifie entraînement, reprise et export.
 
 Protection prévue sur `develop` et `main` :
 - PR obligatoire, avec l'approbation d'un autre membre ;
@@ -135,10 +157,11 @@ Le run de contrôle accepte `--map`, `--steps`, `--speed` et `--steer-gain`. Il 
 src/crashlearn/     package applicatif (code de l'équipe)
 scripts/            points d'entrée CLI (run de contrôle, …)
 src/crashlearn/tracks.yaml  circuits, alias et partitions train/validation/test (source unique)
-tests/              tests pytest (contrat simulateur, soumission, circuits, wrapper, features, export)
-docs/               documentation technique (circuits et partitions)
+tests/              tests pytest (contrat simulateur, soumission, circuits, pilote scripté, wrapper, features, export)
+dashboard/          dashboard de course : lecteur web local de replays (Bun, TypeScript, Three.js)
+docs/               documentation technique (circuits et partitions, pilote scripté)
 .github/workflows/  CI GitHub Actions (ci.yml, commitlint.yml)
-.pre-commit-config.yaml  hooks Git (ruff en local, commitlint en hook distant)
+.pre-commit-config.yaml  hooks Git (Ruff et ty en local, commitlint en hook distant)
 .commitlintrc.json  règles des messages de commit ; .commitlintrc.ci.json ajoute defaultIgnores: false
 vendor/simulation/  simulateur fourni, copie unique et non modifiée
 vendor/PROVENANCE.md  origine et sha256 de l'archive

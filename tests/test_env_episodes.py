@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from conftest import pure_pursuit
 
+from crashlearn import active_simulator
 from crashlearn.env import (
     OBS_SIZE,
     STATUS_ACTIVE,
@@ -15,8 +16,8 @@ from crashlearn.env import (
     CrashLearnEnv,
     action_to_controls,
     controls_to_action,
-    encode_observation,
 )
+from crashlearn.features import EGO_SIZE, build_features
 
 IDLE = controls_to_action(0.0, 0.0)
 FULL_THROTTLE = controls_to_action(10.0, 0.0)
@@ -37,7 +38,8 @@ def make_env():
     envs = []
 
     def make(**kwargs):
-        env = CrashLearnEnv(**{"maps": "example", **kwargs})
+        kwargs.setdefault("maps", "example")
+        env = CrashLearnEnv(**kwargs)
         envs.append(env)
         return env
 
@@ -93,10 +95,11 @@ def test_encoded_observation_layout_and_units():
         "progress": 0.25,
         "lap_count": 3,
     }
-    vec = encode_observation(raw)
+    vec = build_features(raw)
     assert vec.shape == (OBS_SIZE,) and vec.dtype == np.float32
     np.testing.assert_allclose(vec[:100], 0.5)
-    np.testing.assert_allclose(vec[100:], [0.5, -1.0, 1.0, 0.0, 1.0], atol=1e-6)
+    np.testing.assert_allclose(vec[100:EGO_SIZE], [0.5, -1.0, 1.0, 0.0, 1.0], atol=1e-6)
+    assert not vec[EGO_SIZE:].any()  # no opponent key: every slot empty
 
 
 def test_commanded_speed_is_reached_in_metres_per_second(make_env):
@@ -135,13 +138,19 @@ def test_episode_is_truncated_at_the_step_limit(make_env):
     assert steps[-1][3] and not steps[-1][2]
 
 
-def test_one_lap_is_counted_once_and_rewarded_about_1000(make_env):
+def test_one_lap_is_counted_once_and_paid_its_length(make_env):
     env = make_env()
     steps = drive(env, pursuit(3.0), 1200)
     laps = [i for i, s in enumerate(steps) if s[4]["lap_complete"]]
     assert len(laps) == 1 and 900 < laps[0] < 1200
     assert steps[laps[0]][4]["lap_count"] == 1
-    assert sum(r for _, r, _, _, _ in steps[: laps[0] + 1]) == pytest.approx(1000, abs=5)
+    lap = [s[4]["reward_terms"] for s in steps[: laps[0] + 1]]
+    length = steps[0][4]["track_length_m"]
+    assert sum(t["progress"] for t in lap) == pytest.approx(length, rel=0.01)
+    assert sum(t["lap"] for t in lap) == 20
+    assert sum(r for _, r, _, _, _ in steps[: laps[0] + 1]) == pytest.approx(
+        sum(sum(t.values()) for t in lap)
+    )
 
 
 def test_reset_starts_a_fresh_episode(make_env):
@@ -158,6 +167,8 @@ def test_opponents_follow_the_opponent_policy(make_env):
     steps = drive(env, pursuit(3.0), 250)
     assert steps[-1][4]["status"] == STATUS_ACTIVE
     assert steps[-1][4]["step_info"]["agent_status"][1] == STATUS_DNF  # idle opponent
+    assert steps[0][0][EGO_SIZE] == 1.0  # seen while active
+    assert steps[-1][0][EGO_SIZE] == 0.0  # masked once out
 
 
 # --- Overrides ------------------------------------------------------------
@@ -174,14 +185,14 @@ def test_friction_override_holds_during_the_episode(make_env):
     steps = drive(env, pursuit(3.0), 60)
     mu = steps[-1][4]["friction"]
     assert 0.5 <= mu <= 0.6
-    assert all(a.params["mu"] == mu for a in es._get_sim()._sim.agents)
+    assert all(a.params["mu"] == mu for a in active_simulator().agents)
 
 
 def test_friction_changes_the_dynamics(make_env):
     def final_pose(friction):
         env = make_env(friction=friction)
         drive(env, lambda info: controls_to_action(4.0, 0.4189), 40)
-        pose = es._get_sim()._sim.agents[0].state[[0, 1, 4]].copy()
+        pose = active_simulator().agents[0].state[[0, 1, 4]].copy()
         env.close()
         return pose
 
