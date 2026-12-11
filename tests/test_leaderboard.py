@@ -62,6 +62,27 @@ def test_finishes_rank_first_and_time_breaks_a_tie_within_five_points():
     assert ranking == [(1, "fast"), (2, "safe"), (3, "fragile")]
 
 
+def test_a_tier_compares_times_on_the_races_every_member_finished():
+    # "partial" finishes only two races; "full" is slower there but very fast elsewhere.
+    # On its own races "full" would win; on the races both finished, "partial" is faster.
+    full = row("full", 90, None)
+    full.ratios = {("v", "a"): 0.95, ("v", "b"): 0.95, ("v", "c"): 0.5, ("v", "d"): 0.5}
+    partial = row("partial", 88, None)
+    partial.ratios = {("v", "a"): 0.9, ("v", "b"): 0.9}
+    ranked = rank([full, partial])
+    assert [(p, r.name) for p, r in ranked] == [(1, "partial"), (2, "full")]
+    assert [r.time_ratio for _, r in ranked] == [pytest.approx(0.9), pytest.approx(0.95)]
+    assert [r.time_races for _, r in ranked] == [2, 2]
+
+
+def test_a_candidate_alone_in_its_tier_keeps_its_own_time():
+    alone = summarize("alone", results(time=80.0), SCRIPTED)
+    [(position, ranked)] = rank([alone])
+    assert position == 1
+    assert ranked.time_ratio == pytest.approx(0.8)
+    assert ranked.time_races == 150
+
+
 def test_an_incomplete_candidate_is_listed_without_a_rank():
     rows = [row("complete", 70, 1.0), row("partial", 100, 0.5, missing=12)]
     assert [(p, r.name) for p, r in rank(rows)] == [(1, "complete"), (None, "partial")]
@@ -99,8 +120,8 @@ def test_one_command_ranks_every_result_file(tmp_path, monkeypatch, capsys):
     lines = output.read_text().splitlines()
     assert lines[0].startswith(f"Banc v{leaderboard.BENCH_VERSION}")
     body = [line for line in lines if line.startswith("| ") and "Rang" not in line]
-    assert body[0].startswith("| 1 | scripted | 100,0 % (150/150) | ×1,00 |")
-    assert body[1].startswith("| 2 | driver1 | 88,0 % (132/150) | ×1,25 |")
+    assert body[0].startswith("| 1 | scripted | 100,0 % (150/150) | ×1,00 (150 courses) |")
+    assert body[1].startswith("| 2 | driver1 | 88,0 % (132/150) | ×1,25 (132 courses) |")
     assert body[2].startswith("| incomplet (3 courses manquantes) | driver2 |")
     assert capsys.readouterr().out.strip() == output.read_text().strip()
 
