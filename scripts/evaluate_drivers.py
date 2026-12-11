@@ -13,24 +13,43 @@ from typing import Any
 from crashlearn import MAX_DECISIONS
 from crashlearn.env import OBS_SIZE, CrashLearnEnv, controls_to_action
 from crashlearn.evaluation import CONDITIONS, EVAL_SEEDS, ScriptedPilot, campaign, evaluate
-from crashlearn.experiments import load_completed_run, provenance
-from crashlearn.history_env import FrictionWrapper, HistoryWrapper
+from crashlearn.experiments import (
+    load_completed_run,
+    load_model,
+    provenance,
+    run_action_repeat,
+    run_algorithm,
+    run_model,
+)
+from crashlearn.history_env import FrictionWrapper, HistoryWrapper, holds_decision
 
 
-class PPOPilot:
-    def __init__(self, path: Path):
-        from stable_baselines3 import PPO
+class ModelPilot:
+    """A trained PPO or SAC model, driving deterministically.
 
-        self.model = PPO.load(path, device="cpu")
+    With `action_repeat` k > 1 (E-24), it decides every k steps and holds its command in
+    between, by the same rule as the exported agent.
+    """
+
+    def __init__(self, path: Path, algo: str = "ppo", action_repeat: int = 1):
+        self.model = load_model(path, algo, device="cpu")
         shape = self.model.observation_space.shape
         assert shape is not None
         self.depth = shape[0] // OBS_SIZE
+        self.action_repeat = action_repeat
+        self.held: tuple[int | None, object] | None = None
 
     def reset(self) -> None:
-        pass
+        self.held = None
 
     def act(self, obs, info):
-        return self.model.predict(obs, deterministic=True)[0]
+        step = info.get("step_count")
+        if self.held is not None and holds_decision(step, self.action_repeat, self.held[0]):
+            self.held = (step, self.held[1])
+            return self.held[1]
+        action = self.model.predict(obs, deterministic=True)[0]
+        self.held = (step, action)
+        return action
 
 
 class SubmissionPilot:
@@ -67,17 +86,19 @@ def load_submission(folder: Path) -> tuple[SubmissionPilot, dict]:
     return SubmissionPilot(folder), metadata
 
 
-def load_run(run_dir: Path) -> tuple[PPOPilot, dict]:
+def load_run(run_dir: Path, checkpoint: str | None = None) -> tuple[ModelPilot, dict]:
+    """The final model of a completed run, or one of its recorded checkpoints (E-24)."""
     manifest = load_completed_run(run_dir)
-    model = run_dir / "model.zip"
-    pilot = PPOPilot(model)
+    model, model_sha256 = run_model(run_dir, manifest, checkpoint)
+    pilot = ModelPilot(model, run_algorithm(manifest), run_action_repeat(manifest))
     if pilot.depth != manifest["history_depth"]:
         raise ValueError(f"{model}: depth {pilot.depth}, manifest {manifest['history_depth']}")
     metadata = {
         "driver": manifest["driver"],
         "train_seed": manifest["train_seed"],
         "history_depth": pilot.depth,
-        "model_sha256": manifest["model_sha256"],
+        "model_sha256": model_sha256,
+        "checkpoint": checkpoint,
         "budget_timesteps": manifest["budget_timesteps"],
         "training_config": manifest["config"],
         "initialization": manifest.get("initialization"),
@@ -92,6 +113,9 @@ def main() -> int:
     source.add_argument("--run-dir", type=Path, help="directory written by train_ppo.py")
     source.add_argument("--scripted", action="store_true", help="the E-11 control driver")
     source.add_argument("--submission", type=Path, help="a submission/<driver> folder")
+    parser.add_argument(
+        "--checkpoint", help="with --run-dir: a file of its checkpoints/ instead of model.zip"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--map", action="append", dest="maps", help="restrict the campaign")
     parser.add_argument("--condition", action="append", choices=CONDITIONS, dest="conditions")
@@ -117,7 +141,10 @@ def main() -> int:
     elif args.submission:
         pilot, metadata = load_submission(args.submission)
     else:
-        pilot, metadata = load_run(args.run_dir)
+        try:
+            pilot, metadata = load_run(args.run_dir, args.checkpoint)
+        except ValueError as error:
+            parser.error(str(error))
     metadata |= {**provenance(), "max_steps": args.max_steps}
 
     env = HistoryWrapper(CrashLearnEnv(max_episode_steps=args.max_steps), metadata["history_depth"])

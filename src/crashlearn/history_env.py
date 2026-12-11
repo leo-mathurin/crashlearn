@@ -36,6 +36,47 @@ class HistoryWrapper(gym.Wrapper):
         return self.history.push(info["raw_obs"], info["step_info"], obs)
 
 
+def holds_decision(step: int | None, repeat: int, held_step: int | None) -> bool:
+    """Action repeat (E-24): keep the held command at `step` instead of deciding again.
+
+    The policy decides at the steps that are multiples of `repeat`, as `ActionRepeat`
+    trains it; any other situation (no command held, unknown step, a gap) decides now.
+    The exported `agent.py` applies the same rule per car.
+    """
+    return (
+        repeat > 1
+        and step is not None
+        and held_step is not None
+        and step % repeat != 0
+        and step == held_step + 1
+    )
+
+
+class ActionRepeat(gym.Wrapper):
+    """E-24: hold each decision for `repeat` simulator steps, rewards summed.
+
+    Put above `HistoryWrapper`: the history still takes every 20 Hz frame, so the stack seen
+    at a decision is the one `agent.py` builds at the tournament, where it is called at
+    every step and decides every `repeat` steps. At 20 Hz a single command barely changes
+    the speed (+0.47 m/s out of 3, 2026-12-09), so a SAC critic cannot tell speeds apart.
+    """
+
+    def __init__(self, env: gym.Env, repeat: int):
+        if repeat < 1:
+            raise ValueError(f"repeat must be >= 1, got {repeat}")
+        super().__init__(env)
+        self.repeat = repeat
+
+    def step(self, action):
+        total = 0.0
+        for _ in range(self.repeat):
+            obs, reward, terminated, truncated, info = self.env.step(action)
+            total += float(reward)
+            if terminated or truncated:
+                break
+        return obs, total, terminated, truncated, info
+
+
 # friction_current in [0.7, 1.0] mapped to [-1, 1]
 FRICTION_CENTER, FRICTION_HALF_RANGE = 0.85, 0.15
 

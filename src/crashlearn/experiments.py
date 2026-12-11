@@ -33,8 +33,11 @@ FROZEN_ON_RESUME = (
     *PREPROCESSING_KEYS,
     "reward_sha256",
 )
+# Stable-Baselines3 algorithms a run can train (E-24: SAC for driver3).
+ALGORITHMS = ("ppo", "sac")
 # Frozen training settings, with their value in manifests written before the key existed.
 FROZEN_CONFIG = {
+    "algo": "ppo",
     "n_envs": None,
     "fixed_map_workers": False,
     "max_speed": 10.0,
@@ -44,6 +47,7 @@ FROZEN_CONFIG = {
     "track_variants": 0.0,
     "progress_blind": False,
     "feature_dropout": 0.0,
+    "action_repeat": 1,
     # mutated by PBT (E-52); PPO.load keeps the saved value, so a resume may not change it
     "learning_rate": 3e-4,
     "clip_range": 0.2,
@@ -141,7 +145,42 @@ def load_completed_run(run_dir: Path) -> dict:
     return manifest
 
 
-def initialization_source(checkpoint: Path, history_depth: int) -> dict:
+def run_model(run_dir: Path, manifest: dict, checkpoint: str | None = None) -> tuple[Path, str]:
+    """The final model of a run, or one of its recorded checkpoints, with its hash (E-24).
+
+    Raises ValueError for a file the manifest does not record: its provenance is unknown.
+    """
+    if checkpoint is None:
+        return run_dir / "model.zip", manifest["model_sha256"]
+    name = f"checkpoints/{checkpoint}"
+    model = run_dir / name
+    recorded = manifest.get("checkpoints", {}).get(name)
+    if recorded is None or not model.is_file() or sha256(model) != recorded:
+        raise ValueError(f"{name} is not a checkpoint recorded by this run")
+    return model, recorded
+
+
+def run_algorithm(manifest: dict) -> str:
+    """The algorithm of a run; manifests written before SAC existed are PPO runs."""
+    return manifest.get("config", {}).get("algo", FROZEN_CONFIG["algo"])
+
+
+def run_action_repeat(manifest: dict) -> int:
+    """Simulator steps per decision (E-24); runs older than the setting decide every step."""
+    return manifest.get("config", {}).get("action_repeat", FROZEN_CONFIG["action_repeat"])
+
+
+def load_model(path: Path, algo: str, **kwargs):
+    """Load a Stable-Baselines3 checkpoint with the class of the algorithm that saved it."""
+    from stable_baselines3 import PPO, SAC
+
+    classes = {"ppo": PPO, "sac": SAC}
+    if algo not in classes:
+        raise ValueError(f"unknown algorithm {algo!r}, known: {ALGORITHMS}")
+    return classes[algo].load(path, **kwargs)
+
+
+def initialization_source(checkpoint: Path, history_depth: int, algo: str = "ppo") -> dict:
     """The run whose recorded weights start a new run, checked like a reload.
 
     The checkpoint must be the final model or a periodic checkpoint recorded by the
@@ -159,6 +198,8 @@ def initialization_source(checkpoint: Path, history_depth: int) -> dict:
         raise ValueError(f"{checkpoint} does not match a checkpoint recorded by {run_dir}")
     if manifest["history_depth"] != history_depth:
         raise ValueError(f"{run_dir}: source history depth is {manifest['history_depth']}")
+    if run_algorithm(manifest) != algo:
+        raise ValueError(f"{run_dir}: source algorithm is {run_algorithm(manifest)}, not {algo}")
     current = provenance()
     for key in PREPROCESSING_KEYS:
         if manifest[key] != current[key]:
@@ -212,7 +253,7 @@ class Run:
             manifest = {
                 **current,
                 "run_id": uuid.uuid4().hex,
-                "driver": f"ppo-h{history_depth}",
+                "driver": f"{config.get('algo', FROZEN_CONFIG['algo'])}-h{history_depth}",
                 "train_seed": seed,
                 "history_depth": history_depth,
                 "config": config,
@@ -421,7 +462,9 @@ def attach_wandb(logger, run: Run, *, project, entity, group, mode):
             if not self.enabled:
                 return
             try:
-                artifact = wandb.Artifact(f"ppo-{manifest['run_id']}", type="checkpoint")
+                artifact = wandb.Artifact(
+                    f"{run_algorithm(manifest)}-{manifest['run_id']}", type="checkpoint"
+                )
                 artifact.add_file(str(path))
                 remote.log_artifact(artifact)
             except Exception as error:

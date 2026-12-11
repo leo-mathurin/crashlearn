@@ -20,6 +20,7 @@ from crashlearn.experiments import (
     now,
     provenance,
     require_empty,
+    run_algorithm,
     save_model,
     sha256,
     write_manifest,
@@ -42,6 +43,9 @@ def main() -> int:
         require_empty(args.output_dir)
     except ValueError as error:
         parser.error(str(error))
+    if run_algorithm(manifest) != "ppo":
+        # the derivation edits PPO's mlp_extractor; a SAC actor and critics are laid out apart
+        parser.error("this derivation only handles PPO runs (SAC: E-24, not yet)")
     if manifest["history_depth"] != 1 or manifest.get("derivation"):
         parser.error("source must be an unmodified reactive training run")
     current = provenance()
