@@ -5,6 +5,16 @@ weakest agents copy the weights of an elite and perturb its learning rate and cl
 
 Arguments this script does not know are passed to every `train_ppo.py` run, so the population
 trains with the current recipe, e.g. `--random-start --weather --max-speed 5`.
+
+Known limits, stated before the first runs (review of #39, 2026-12-08):
+- Selection reads the 4 validation tracks, so they become a training signal: a driver4 chosen
+  by this loop has an optimistic score on the validation split of the common bench (E-59,
+  docs/bench.md). Its generalisation is judged on Norisring and the sealed test.
+- Generations chain through `train_ppo.py --initialize-from`, which copies the policy weights
+  only: every generation starts with a fresh Adam optimiser and a step counter at zero. The PBT
+  of Jaderberg et al. (2017) also copies the optimiser state; we do not.
+- A resumed `train_ppo.py` run refuses a learning rate or clip range other than its manifest's:
+  PPO.load would keep the saved values silently.
 """
 
 import argparse
@@ -40,6 +50,8 @@ PERTURBATION_FACTORS = (0.8, 1.2)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TRAIN_SCRIPT = PROJECT_ROOT / "scripts" / "train_ppo.py"
 EVALUATE_SCRIPT = PROJECT_ROOT / "scripts" / "evaluate_drivers.py"
+# extra evaluate_drivers.py arguments; the end-to-end test narrows the races with them
+EVAL_ARGS: list[str] = []
 
 
 # ---------------------------------------------------------------------
@@ -257,6 +269,7 @@ def evaluate_agent(
     ]
     for track in validation_tracks():
         command.extend(["--map", track])
+    command.extend(EVAL_ARGS)
 
     print(f"[PBT] Evaluating generation {generation}, agent {agent['id']}")
 

@@ -271,7 +271,7 @@ def main() -> int:
     parser.add_argument("--wandb-project", default="crashlearn")
     parser.add_argument("--wandb-entity")
     parser.add_argument("--wandb-group")
-    # PBT (E-52) mutates these two; a resumed run keeps the values saved in its checkpoint
+    # PBT (E-52) mutates these two; frozen on --resume, like the other training settings
     parser.add_argument("--learning-rate", type=float, default=PPO_CONFIG["learning_rate"])
     parser.add_argument("--clip-range", type=float, default=PPO_CONFIG["clip_range"])
     args = parser.parse_args()

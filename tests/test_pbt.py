@@ -1,7 +1,10 @@
 """scripts/pbt.py: how the population is scored and renewed (E-52). No training here."""
 
+import argparse
 import importlib.util
+import json
 import random
+from pathlib import Path
 
 import pytest
 from conftest import ROOT
@@ -50,3 +53,34 @@ def test_weak_agents_copy_an_elite_and_mutate_within_bounds():
             assert agent["parent"] in elites
             assert pbt.LR_BOUNDS[0] <= agent["learning_rate"] <= pbt.LR_BOUNDS[1]
             assert pbt.CLIP_BOUNDS[0] <= agent["clip_range"] <= pbt.CLIP_BOUNDS[1]
+
+
+@pytest.mark.slow
+def test_two_generations_run_end_to_end(tmp_path, monkeypatch):
+    """Train, evaluate, copy and mutate, then train again from the copied weights."""
+    pytest.importorskip("stable_baselines3")
+    monkeypatch.setattr(pbt, "INITIAL_POPULATION", pbt.INITIAL_POPULATION[:2])
+    monkeypatch.setattr(pbt, "POPULATION_SIZE", 2)
+    monkeypatch.setattr(pbt, "EVAL_ARGS", ["--condition", "nominal", "--seed", "0"])
+    args = argparse.Namespace(
+        generations=2,
+        timesteps=4096,
+        history_depth=1,
+        seed=0,
+        n_envs=2,
+        torch_threads=1,
+        device="cpu",
+        elite_count=1,
+        output_dir=tmp_path,
+        train_args=["--checkpoint-every", "4096"],
+    )
+    pbt.run_pbt(args)
+
+    best = json.loads((tmp_path / "best_agent.json").read_text())
+    assert best["generation"] in (0, 1)
+    assert Path(best["checkpoint"]).is_file()
+    for agent in (0, 1):
+        manifest = json.loads(
+            (tmp_path / "generation_1" / f"agent_{agent}" / "manifest.json").read_text()
+        )
+        assert manifest["initialization"]  # generation 1 starts from a copied checkpoint

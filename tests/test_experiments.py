@@ -66,7 +66,17 @@ def test_a_new_run_never_replaces_an_existing_folder(tmp_path):
         open_run(tmp_path)
 
 
-@pytest.mark.parametrize("change", [{"max_speed": 5.0}, {"random_start": True}, {"n_envs": 4}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"max_speed": 5.0},
+        {"random_start": True},
+        {"n_envs": 4},
+        # PBT (E-52): PPO.load keeps the saved values, so a resume must not claim others
+        {"learning_rate": 1e-3},
+        {"clip_range": 0.1},
+    ],
+)
 def test_a_resume_refuses_another_training_distribution(tmp_path, change):
     run = open_run(tmp_path)
     run.manifest["attempts"].append({})
