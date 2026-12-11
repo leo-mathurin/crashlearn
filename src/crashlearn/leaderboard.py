@@ -7,12 +7,14 @@ the training tracks reward a driver that learned them by heart, the flaw of the 
 Score, fixed before the first bench results (2026-12-03): finishes first, then the time,
 as the tournament ranks a race. Candidates whose finish rates lie within `TIE_POINTS` of the
 best remaining candidate form one tier, ranked by their median time against the scripted
-driver; below that gap, a finish-rate difference is noise on 150 races.
+driver; below that gap, a finish-rate difference is noise on 150 races. Within a tier, the
+time is measured on the races that every member finished (review of #42, 2026-12-08):
+otherwise a candidate that finishes only the easy circuits would get a better time.
 """
 
 import json
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -55,8 +57,10 @@ class Row:
     weather: tuple[int, int]  # perturbed conditions, validation tracks
     variant: tuple[int, int]
     train: tuple[int, int]  # shown, never scored
-    time_ratio: float | None  # median of time / scripted time, races both finished
+    time_ratio: float | None  # median of time / scripted time, see time_races
     dnf_by_map: dict[str, int] = field(default_factory=dict)  # scored races not finished
+    ratios: dict[tuple, float] = field(default_factory=dict, repr=False)  # per scored race
+    time_races: int | None = None  # races behind time_ratio: once ranked, the tier's common ones
 
     @property
     def finish_rate(self) -> float:
@@ -70,11 +74,11 @@ def summarize(name: str, records: list[dict], reference: list[dict]) -> Row:
     mine = {race_key(r): r for r in records if race_key(r) in expected}
     ref = {race_key(r): r for r in reference}
     scored = [r for r in mine.values() if r["split"] in SCORED_SPLITS]
-    ratios = [
-        r["total_time_s"] / ref[k]["total_time_s"]
+    ratios = {
+        k: r["total_time_s"] / ref[k]["total_time_s"]
         for k, r in mine.items()
         if r["split"] in SCORED_SPLITS and _done(r) and k in ref and _done(ref[k])
-    ]
+    }
     drivers = {r.get("driver", "?") for r in records}
     return Row(
         name=name,
@@ -84,9 +88,26 @@ def summarize(name: str, records: list[dict], reference: list[dict]) -> Row:
         weather=_share([r for r in scored if r["condition"] != "nominal"]),
         variant=_share([r for r in scored if r["split"] == "variant"]),
         train=_share([r for r in mine.values() if r["split"] == "train"]),
-        time_ratio=float(np.median(ratios)) if ratios else None,
+        time_ratio=float(np.median(list(ratios.values()))) if ratios else None,
         dnf_by_map=dict(Counter(r["map"] for r in scored if not _done(r)).most_common()),
+        ratios=ratios,
+        time_races=len(ratios),
     )
+
+
+def _on_common_races(tier: list[Row]) -> list[Row]:
+    """The tier with each time measured on the races that all of its members finished."""
+    if not all(r.ratios for r in tier):
+        return tier  # rows built without per-race times keep the time they carry
+    common = set.intersection(*(set(r.ratios) for r in tier))
+    return [
+        replace(
+            r,
+            time_ratio=float(np.median([r.ratios[k] for k in common])) if common else None,
+            time_races=len(common),
+        )
+        for r in tier
+    ]
 
 
 def _time_key(row: Row) -> float:
@@ -103,7 +124,7 @@ def rank(rows: list[Row]) -> list[tuple[int | None, Row]]:
         anchor = remaining[0].finish_rate
         tier = [r for r in remaining if anchor - r.finish_rate <= TIE_POINTS]
         remaining = [r for r in remaining if r not in tier]
-        for row in sorted(tier, key=lambda r: (_time_key(r), -r.finish_rate)):
+        for row in sorted(_on_common_races(tier), key=lambda r: (_time_key(r), -r.finish_rate)):
             ranked.append((len(ranked) + 1, row))
     incomplete = sorted((r for r in rows if r.missing), key=lambda r: r.name)
     return ranked + [(None, r) for r in incomplete]
@@ -118,8 +139,11 @@ def _pct(share: tuple[int, int]) -> str:
     return f"{100 * done / races:.1f} %".replace(".", ",") if races else "–"
 
 
-def _ratio(value: float | None) -> str:
-    return f"×{value:.2f}".replace(".", ",") if value is not None else "–"
+def _ratio(value: float | None, races: int | None = None) -> str:
+    if value is None:
+        return "–"
+    text = f"×{value:.2f}".replace(".", ",")
+    return f"{text} ({races} courses)" if races is not None else text
 
 
 COLUMNS = [
@@ -144,7 +168,7 @@ def table(ranked: list[tuple[int | None, Row]]) -> list[list[str]]:
                 str(position) if position else f"incomplet ({row.missing} courses manquantes)",
                 row.name,
                 f"{_pct(row.scored)} ({done}/{races})",
-                _ratio(row.time_ratio),
+                _ratio(row.time_ratio, row.time_races),
                 _pct(row.weather),
                 _pct(row.variant),
                 _pct(row.train),
@@ -158,7 +182,8 @@ def markdown(ranked: list[tuple[int | None, Row]]) -> str:
     lines = [
         f"Banc v{BENCH_VERSION} : {len(bench())} courses par candidat, score sur les courses "
         f"inédites ({', '.join(SCORED_SPLITS)}). Arrivées d'abord ; à moins de "
-        f"{TIE_POINTS:g} points d'écart, le chrono médian rapporté au scripté départage.",
+        f"{TIE_POINTS:g} points d'écart, le chrono médian rapporté au scripté départage, "
+        "mesuré sur les courses que tout le palier a finies.",
         "",
         "| " + " | ".join(COLUMNS) + " |",
         "|" + "---|" * len(COLUMNS),
