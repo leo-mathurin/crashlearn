@@ -63,7 +63,9 @@ uv run python scripts/compare_arms.py docs/results/e-57 --pair h4 h1 --pair h4-d
 
 ## Résultats
 
-Les 15 entraînements ont atteint les 5 007 360 interactions prévues au commit `d301653`. Les 2 925 courses d'évaluation sont complètes. Le tableau utilise les 90 courses nominales sur circuits inédits par modèle, soit 450 par bras.
+Les 15 entraînements ont atteint les 5 007 360 interactions prévues au commit `d301653`. Les 2 925 courses d'évaluation sont complètes.
+
+*Provenance, ajout du 2026-12-11* : `d301653` n'était plus sur aucune branche depuis la réécriture de cette PR le 01/12 (son contenu est repris tel quel par `f182386`, sur une autre base). Il est conservé par le tag `e-57-train`, poussé sur `origin` et donc sur le miroir Epitech. Les manifests des 15 runs sont restés sur la station, dans `runs/e-57/` : si un run de cette campagne devient un livrable ou la base d'un autre entraînement, ses manifests sont à versionner dans `docs/results/e-57/manifests/`, sans quoi `check_deliverables.py --git` échouera. Le tableau utilise les 90 courses nominales sur circuits inédits par modèle, soit 450 par bras.
 
 | Bras | Arrivées | Taux d'arrivée |
 |---|---:|---:|
@@ -78,6 +80,6 @@ Le bootstrap rééchantillonne les cinq graines d'entraînement appariées, avec
 | `h4 − h1` | −4,2 points (−15,8 à +6,7) | +0,85 s (−0,64 à +2,15) | Non concluant |
 | `h4-dropout − h4` | −22,2 points (−59,3 à +5,1) | +3,29 s (+1,24 à +5,33) | Dropout plus lent |
 
-Sur la graine 4, le dropout finit 5 courses sur 90 et `h4` en finit 85. L'intervalle d'arrivée du dropout inclut zéro. La décision préétablie de garder `h1` comme référence tient à l'absence de gain concluant de `h4` et au coût du dropout sur le chrono.
+Sur la graine 4, le dropout finit 5 courses sur 90 et `h4` en finit 85. L'écart de chrono porte donc sur un échantillon très sélectionné : à cette graine, il ne compte que les 5 courses que le dropout a finies. C'est conforme au protocole, mais le verdict « plus lent » est à lire avec cette réserve. L'intervalle d'arrivée du dropout inclut zéro. La décision préétablie de garder `h1` comme référence tient à l'absence de gain concluant de `h4` et au coût du dropout sur le chrono.
 
 Les 15 fichiers d'évaluation et la synthèse `bootstrap.json` sont dans l'artefact versionné `results-e-57:v0`. Les empreintes des 16 fichiers figurent dans [SHA256SUMS](SHA256SUMS). [Artefact W&B](https://wandb.ai/crashlearn/crashlearn/artifacts/results/results-e-57/v0)
