@@ -5,7 +5,7 @@
 | Information | Valeur |
 |---|---|
 | Testeur | Tiziano Denaro |
-| Date | 27-11-2026|
+| Date | 27/11/2026 |
 | Système d'exploitation | Windows 11|
 | Python | 3.11 |
 | Version uv |uv 0.13.8|
@@ -66,7 +66,7 @@ Statuts :
 - [x] Les hooks Git fonctionnent.
 - [ ] Les commandes de gestion des circuits fonctionnent (sous Windows, après #41).
 
-**Résultat du test :** validé sur `main` (7e5deac) sauf T13 et T19. À refaire sur `develop` une fois #41 fusionnée, en reclonant le dépôt, pour valider T13 et T19.
+**Résultat du test :** T1 à T15 validés sur `main` (7e5deac), sauf T13. T16 à T18 ont tourné après le pull de `develop` du 02/12 : `control_race.py` et `record_replay.py` n'existent pas sur `7e5deac`. T19 n'est pas testé. #41 est fusionnée le 11/12 : tout est à refaire sur `develop`, en reclonant le dépôt, en notant le commit réel, pour valider T13, T16 à T18 et T19.
 
-**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge et toutes les étapes ont été validées avec succès. Le seul blocage venait des fins de ligne sous Windows (T13), corrigé par #41.
+**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge. Toutes les étapes testées passent, sauf T13 : les fins de ligne converties par Git pour Windows, corrigées par #41. T19 reste à tester.
 
