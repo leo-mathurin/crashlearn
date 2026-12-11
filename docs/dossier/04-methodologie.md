@@ -89,7 +89,7 @@ Chaque course produit un enregistrement JSON, dont :
 - **les raccourcis** : nombre de pas où le simulateur crédite plus d'1 m de progression au-delà de la distance roulée, et écart entre la progression créditée et la distance roulée ;
 - **la provenance** : commit, empreintes (4.7), seed, condition, calendrier météo.
 
-Les indicateurs agrégés sont le taux d'arrivée, calculé en moyenne par circuit pour que la partition la plus fournie ne domine pas, et le chrono médian. Le chrono se calcule uniquement sur les courses terminées par les deux pilotes comparés : sinon, un pilote qui échoue sur les circuits difficiles verrait son chrono s'améliorer.
+Les indicateurs agrégés sont le taux d'arrivée et le chrono médian. Le taux d'arrivée se compte course par course (`comparison.py`, `leaderboard.py`) : chaque course pèse autant. Un circuit pèse donc selon son nombre de courses : au banc commun, un circuit de validation, couru dans six conditions sur trois seeds (18 courses), pèse six fois plus qu'un circuit modifié (3 courses). C'est un choix assumé : la validation porte les conditions météo du tournoi. Le premier script d'E-18, qui moyennait par circuit, a été retiré. Le chrono se calcule uniquement sur les courses terminées par tous les pilotes comparés : sinon, un pilote qui échoue sur les circuits difficiles verrait son chrono s'améliorer.
 
 ### 4.3.5 Les circuits modifiés ajoutent 78 courses
 
