@@ -336,3 +336,15 @@ Validation, mesurée une seule fois (4 circuits, nominal, seeds 0 à 2) : **7 co
 - Montreal : 0/3, sortie de piste toujours vers 0,62 tour.
 
 Les échecs ont lieu à des endroits fixes : ce sont des passages que le pilote ne sait pas prendre, pas des sorties au hasard. Après 1 250 000 décisions, la conduite se dégrade, au moment où le buffer de 750 000 décisions est plein, comme dans le run 2M au remplissage de son buffer de 300 000. Ce n'est pas démontré ; un buffer qui couvrirait tout le run demanderait environ 6 Go. Une seule seed : le résultat décrit ce run. `export_agent.py --checkpoint` exporte désormais un checkpoint enregistré, avec son empreinte, que `check_deliverables.py` relie déjà à son manifest. Pourquoi : premier driver3 qui finit des courses ; on consigne le résultat avant toute livraison.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : l'agent exporté sur les 6 conditions de validation (E-24)
+
+Le checkpoint retenu, exporté par `export_agent.py --checkpoint` (commit `949f103`, propre, écart de parité 5,7e-6, `verify_submission` valide), court sur les 4 circuits de validation, dans les 6 conditions, avec les seeds 0 à 2. Ce n'est pas une sélection : c'est une mesure du modèle déjà choisi. driver1 et driver2, tels qu'ils sont livrés, courent sur le même banc (`runs/e-24/*-validation-all.json`, hors Git).
+
+| Pilote | Courses finies | Temps médian en nominal (s) |
+|---|---|---|
+| driver1 | 72/72 | Montreal 179,1 ; Sochi 287,2 ; Spielberg 213,3 ; YasMarina 246,7 |
+| driver2 | 24/72 | Sochi 181,3 ; Spielberg 119,1 |
+| driver3 (SAC) | 51/72 | Sochi 284,9 ; Spielberg 211,3 ; YasMarina 246,2 |
+
+Pour driver3, Spielberg et YasMarina passent dans toutes les conditions (36/36), et Sochi passe 15 fois sur 18. Montreal échoue toujours (0/18) : vers 0,63 tour en nominal, et dès 0,06 tour avec une adhérence de 0,7. Sur les circuits qu'il finit, driver3 va à peu près aussi vite que driver1, qui reste plus fiable. En nominal, l'agent ONNX finit 8 courses sur 12, contre 7 pour le modèle SB3 : une course à Sochi diverge à partir d'un écart d'arrondi. Le décompte de la mesure figée reste 7 sur 12. Pourquoi : savoir où en est driver3 par rapport aux pilotes livrés avant toute livraison.
