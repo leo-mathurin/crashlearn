@@ -77,3 +77,13 @@ markers = [
     "slow: long-running test, excluded by default",
     "gpu: requires CUDA, excluded by default",
 ]
+
+# Windows wheels on PyPI are CPU-only: Windows takes torch from the CUDA 13.0 index (driver 580+).
+# Linux keeps the PyPI wheel, which already ships CUDA (the GPU station and the CI).
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32'" }]

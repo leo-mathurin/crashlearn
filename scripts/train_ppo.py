@@ -84,6 +84,7 @@ def sac_config(args: argparse.Namespace) -> dict[str, Any]:
         "n_steps": args.n_steps_return,
         "buffer_size": args.buffer_size or SAC_CONFIG["buffer_size"],
         "learning_starts": args.learning_starts,
+        "learning_rate": args.learning_rate,
     }
 
 
@@ -144,7 +145,8 @@ def build_model(args: argparse.Namespace, env, run: Run):
             **sac_config(args),
         )
     else:
-        model = PPO("MlpPolicy", env, seed=args.seed, device=args.device, **PPO_CONFIG)
+        config = {**PPO_CONFIG, "learning_rate": args.learning_rate, "clip_range": args.clip_range}
+        model = PPO("MlpPolicy", env, seed=args.seed, device=args.device, **config)
     if args.progress_blind:
         blind_progress(model, args.history_depth)
     if args.initialize_from:
@@ -329,6 +331,9 @@ def main() -> int:
     parser.add_argument("--wandb-project", default="crashlearn")
     parser.add_argument("--wandb-entity")
     parser.add_argument("--wandb-group")
+    # PBT (E-52) mutates these two; frozen on --resume, like the other training settings
+    parser.add_argument("--learning-rate", type=float, default=PPO_CONFIG["learning_rate"])
+    parser.add_argument("--clip-range", type=float, default=PPO_CONFIG["clip_range"])
     args = parser.parse_args()
     if min(args.timesteps, args.n_envs, args.checkpoint_every, args.torch_threads) < 1:
         parser.error("budgets, environment count and thread count must be positive")
@@ -338,6 +343,10 @@ def main() -> int:
         parser.error(f"no checkpoint at {args.initialize_from}")
     if not 0 < args.max_speed <= SPEED_MAX:
         parser.error(f"--max-speed must be in (0, {SPEED_MAX}]")
+    if args.learning_rate <= 0:
+        parser.error("--learning-rate must be positive")
+    if not 0 < args.clip_range <= 1:
+        parser.error("--clip-range must be in (0, 1]")
     if not 0 <= args.feature_dropout < 1:
         parser.error("--feature-dropout must be in [0, 1)")
     if not 0 <= args.track_variants <= 1:
@@ -370,11 +379,16 @@ def main() -> int:
         parser.error("--action-repeat and --n-steps-return must be positive")
     if args.gamma is not None and not 0 < args.gamma < 1:
         parser.error("--gamma must be in (0, 1)")
+    if args.algo == "sac" and args.clip_range != PPO_CONFIG["clip_range"]:
+        parser.error("--clip-range is a PPO setting (E-52), SAC has no clipping")
     algo_config = sac_config(args) if args.algo == "sac" else PPO_CONFIG
     config = {
         "algo": args.algo,
         **algo_config,
         "n_envs": args.n_envs,
+        "learning_rate": args.learning_rate,
+        # SAC has no clip range: its manifests leave it out (FROZEN_CONFIG default on resume)
+        **({"clip_range": args.clip_range} if args.algo == "ppo" else {}),
         "device": args.device,
         "fixed_map_workers": args.fixed_map_workers,
         "max_speed": args.max_speed,

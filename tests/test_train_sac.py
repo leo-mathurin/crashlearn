@@ -47,6 +47,8 @@ def test_a_sac_run_records_its_algorithm(trained):
     assert manifest["driver"] == "sac-h4"
     assert manifest["config"]["algo"] == "sac"
     assert manifest["config"]["learning_starts"] == 512
+    assert manifest["config"]["learning_rate"] == 3e-4
+    assert "clip_range" not in manifest["config"]  # a PPO setting (E-52)
     assert manifest["timesteps_done"] >= 2048
     assert any(name.startswith("checkpoints/sac_attempt001_") for name in manifest["checkpoints"])
 
@@ -86,6 +88,12 @@ def test_ppo_only_recipes_are_refused_with_sac(tmp_path, option):
     refused = train(tmp_path / "sac", option)
     assert refused.returncode != 0
     assert option in refused.stderr
+
+
+def test_the_ppo_clip_range_is_refused_with_sac(tmp_path):
+    refused = train(tmp_path / "sac", "--clip-range", 0.3)
+    assert refused.returncode != 0
+    assert "--clip-range is a PPO setting" in refused.stderr
 
 
 def test_evaluating_a_sac_model_twice_gives_the_same_races(trained, tmp_path):

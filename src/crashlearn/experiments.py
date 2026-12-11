@@ -48,6 +48,9 @@ FROZEN_CONFIG = {
     "progress_blind": False,
     "feature_dropout": 0.0,
     "action_repeat": 1,
+    # mutated by PBT (E-52); PPO.load keeps the saved value, so a resume may not change it
+    "learning_rate": 3e-4,
+    "clip_range": 0.2,
 }
 
 
