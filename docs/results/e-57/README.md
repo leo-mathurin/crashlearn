@@ -80,6 +80,6 @@ Le bootstrap rééchantillonne les cinq graines d'entraînement appariées, avec
 | `h4 − h1` | −4,2 points (−15,8 à +6,7) | +0,85 s (−0,64 à +2,15) | Non concluant |
 | `h4-dropout − h4` | −22,2 points (−59,3 à +5,1) | +3,29 s (+1,24 à +5,33) | Dropout plus lent |
 
-Sur la graine 4, le dropout finit 5 courses sur 90 et `h4` en finit 85. L'écart de chrono porte donc sur un échantillon très sélectionné : à cette graine, il ne compte que les 5 courses que le dropout a finies, sans doute les plus faciles. C'est conforme au protocole, mais le verdict « plus lent » est à lire avec cette réserve. L'intervalle d'arrivée du dropout inclut zéro. La décision préétablie de garder `h1` comme référence tient à l'absence de gain concluant de `h4` et au coût du dropout sur le chrono.
+Sur la graine 4, le dropout finit 5 courses sur 90 et `h4` en finit 85. L'écart de chrono porte donc sur un échantillon très sélectionné : à cette graine, il ne compte que les 5 courses que le dropout a finies. C'est conforme au protocole, mais le verdict « plus lent » est à lire avec cette réserve. L'intervalle d'arrivée du dropout inclut zéro. La décision préétablie de garder `h1` comme référence tient à l'absence de gain concluant de `h4` et au coût du dropout sur le chrono.
 
 Les 15 fichiers d'évaluation et la synthèse `bootstrap.json` sont dans l'artefact versionné `results-e-57:v0`. Les empreintes des 16 fichiers figurent dans [SHA256SUMS](SHA256SUMS). [Artefact W&B](https://wandb.ai/crashlearn/crashlearn/artifacts/results/results-e-57/v0)
