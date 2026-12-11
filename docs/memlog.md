@@ -255,21 +255,28 @@ Retour de Léo après essai : voitures saccadées, ouverture lente, panneaux qui
 
 Correction de l'entrée du 2026-11-10 sur driver1. Les quatre cartes de validation ont servi à choisir l'ablation de la progression et le plafond de 4,75 m/s ; les seeds 200 à 299 ne changent que le bruit du moteur. Le 400/400 est donc optimiste : il décrit les cartes de sélection, pas la généralisation, qui se jugera sur les circuits test scellés. Pourquoi : remarque de méthode de Thibaud sur #19. Au passage, `--initialize-from` exige désormais un checkpoint enregistré par un run au même prétraitement, comme une reprise. Détails : `docs/results/driver1/README.md`.
 
-## 2026-11-20 · [Pédagogie] Follow-up : voir le code tourner, un pilote par membre, un dossier qui raconte le projet
+## 2026-11-20 · [Pédagogie] Deuxième follow-up : voir le code tourner et un dossier qui raconte le projet
 
-Retour du follow-up : on avance dans la bonne voie, et la prochaine fois l'intervenante veut voir le code tourner (E-58). Tiziano a rejoint l'équipe : le sujet demande un pilote par membre, donc un quatrième pilote. Attentes, et ce qu'on en fait :
+Retour du follow-up du 20/11 (le premier avait eu lieu en octobre) : on avance dans la bonne voie, et la prochaine fois l'intervenante veut voir le code tourner (E-58). Attentes, et ce qu'on en fait :
 
-- **driver4** : au premier follow-up, l'intervenante avait conseillé une technique multi-agents ou génétique, sur de gros GPU, par-dessus le Deep RL. On retient le Population Based Training, une population de PPO qui copie ses meilleurs membres et fait muter leurs hyperparamètres (E-52, Tiziano).
 - **Confrontation des pilotes, puis phase champion avec adversité** (dépassement, collisions) : déjà prévues (E-28, E-26, E-31).
-- **Supervision des entraînements** : des courbes et des métriques d'apprentissage. W&B reçoit déjà les métriques de Stable-Baselines3, mais hors ligne par défaut et sans métrique de course (E-53). Le plan académique W&B est à demander avant la fin de l'essai, le 12/12 (E-54).
-- **Documentation sans friction** : un guide unique, validé par Tiziano sur une machine neuve (E-55).
+- **Supervision des entraînements** : des courbes et des métriques d'apprentissage. W&B reçoit déjà les métriques de Stable-Baselines3, mais seulement avec `--wandb`, hors ligne par défaut, et sans métrique de course (E-53). L'essai académique W&B est à convertir en plan académique avant la fin de l'essai, le 12/12 (E-54).
+- **Documentation sans friction** : un guide unique, à valider par Tiziano sur une machine neuve (E-55).
 - **Dossier complet** : il doit permettre de retracer le projet pour évaluer nos compétences et notre compréhension, avec la théorie, la technique, les choix et les alternatives écartées. En storytelling, lisible par un lycéen curieux. Il s'écrit au fil de l'eau à partir de ce memlog (E-42).
 
-Pourquoi : notre objectif est le podium national, et les GPU de Léo et de Thibaud permettent de réentraîner au lieu de corriger après coup. driver1 sera réentraîné sans ses trois corrections (E-56), et driver2 recevra les recettes qui ont fiabilisé driver1 (E-57).
+## 2026-11-20 · [Organisation] Tiziano rejoint l'équipe : un quatrième pilote
+
+Remplace la composition de l'entrée du 2026-09-14 (équipe de trois). Tiziano Denaro rejoint l'équipe ; le sujet demande un pilote par membre, donc un quatrième pilote, driver4. Au premier follow-up, l'intervenante avait conseillé une technique multi-agents ou génétique, sur de gros GPU, par-dessus le Deep RL : on retient le Population Based Training, une population de PPO qui copie ses meilleurs membres et fait muter leurs hyperparamètres (E-52, Tiziano).
+
+## 2026-11-20 · [Entraînement] Réentraîner plutôt que corriger après coup
+
+Complète les entrées du 2026-11-10 (progression masquée, plafond de 4,75 m/s) et du 2026-11-12 (borne de vitesse 4,75 × μ^0,5) sur driver1. driver1 sera réentraîné sans ces trois corrections faites après l'apprentissage (E-56) : progression retirée dès l'entraînement, météo et départs aléatoires dès le départ, sans plafond fixe. La mise à zéro des poids adversaires (2026-11-12) n'est pas visée par E-56. driver2 recevra les recettes qui ont fiabilisé driver1 (E-57). Pourquoi : notre objectif est le podium national, et les GPU de Léo et de Thibaud permettent de réentraîner au lieu de corriger après coup.
 
 ## 2026-11-20 · [Outillage] #19 et #25 mergées en merge commit, par exception au squash
 
-`check_deliverables.py --git` (#20) retrouve chaque modèle livré par les commits qui l'ont produit : 2e5a751, a900b2a, 9b3a9cc et adf5a5f pour la campagne E-18 et driver2 (#19), 9b7bbdd pour le driver1 météo (#25). Un squash effacerait ces commits de `develop` et du dépôt Epitech. #19 et #25 sont donc mergées en merge commit, et les autres PR de la pile en squash. Pourquoi : la provenance des modèles doit rester vérifiable depuis un simple clone. Règle pour la suite : une PR qui livre un modèle se merge en merge commit.
+Remplace en partie l'entrée du 2026-09-18 (merge en squash). `check_deliverables.py --git` (#20) exige de trouver dans le clone chaque commit cité par un manifest de run (`commit`), par une dérivation (`derivation.provenance.commit`) ou par l'`export.json` d'un pilote livré. Au 2026-12-11 sur `develop`, il en exige huit : `2e5a751`, `9b3a9cc`, `adf5a5f` et `cef4968`, venus de #19 ; `6e78605`, `9b7bbdd`, `a28cf7c` et `f55c68b`, venus de #25. Un squash effacerait ces commits de `develop` et du dépôt Epitech. #19 et #25 sont donc mergées en merge commit, et les autres PR de la pile en squash. Pourquoi : la provenance des modèles doit rester vérifiable depuis un simple clone.
+
+Règle adoptée avec cette entrée : se merge en merge commit **toute PR qui ajoute un manifest de run, une dérivation ou un export**, livré ou non (les manifests d'E-23 sont contrôlés comme ceux d'un pilote livré), ainsi que la PR de promotion `develop` → `main`. Les autres PR restent en squash. `README.md`, `docs/remise.md` et le workflow Commitlint suivent cette règle.
 
 ## 2026-11-20 · [Organisation] Feuille de route d'exploration
 
