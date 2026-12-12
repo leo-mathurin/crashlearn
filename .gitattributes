@@ -1,0 +1,5 @@
+# Windows checkouts (core.autocrlf=true) must not rewrite files whose hashes are pinned:
+# tracks.yaml pins the vendored maps, check_deliverables pins the drivers (E-55).
+* text=auto eol=lf
+# The official simulator is copied byte for byte and never modified.
+vendor/** -text

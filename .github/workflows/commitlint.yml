@@ -1,6 +1,8 @@
 name: Commitlint
 
-# PRs are squash-merged: the PR title becomes the commit on develop/main, so it is linted too.
+# Most PRs are squash-merged, so the PR title becomes the commit on develop/main and is linted too.
+# PRs that add a run manifest, a derivation or an export, and develop -> main promotions, are merged
+# with a merge commit (provenance, see docs/memlog.md 2026-11-20): every commit is linted as well.
 # `edited` re-runs this check (only) when the title changes.
 on:
   pull_request:

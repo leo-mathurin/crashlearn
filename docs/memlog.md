@@ -254,3 +254,54 @@ Retour de Léo après essai : voitures saccadées, ouverture lente, panneaux qui
 ## 2026-11-19 · [Évaluation] Le 400/400 de driver1 est une mesure sur les cartes de sélection
 
 Correction de l'entrée du 2026-11-10 sur driver1. Les quatre cartes de validation ont servi à choisir l'ablation de la progression et le plafond de 4,75 m/s ; les seeds 200 à 299 ne changent que le bruit du moteur. Le 400/400 est donc optimiste : il décrit les cartes de sélection, pas la généralisation, qui se jugera sur les circuits test scellés. Pourquoi : remarque de méthode de Thibaud sur #19. Au passage, `--initialize-from` exige désormais un checkpoint enregistré par un run au même prétraitement, comme une reprise. Détails : `docs/results/driver1/README.md`.
+
+## 2026-11-20 · [Pédagogie] Deuxième follow-up : voir le code tourner et un dossier qui raconte le projet
+
+Retour du follow-up du 20/11 (le premier avait eu lieu en octobre) : on avance dans la bonne voie, et la prochaine fois l'intervenante veut voir le code tourner (E-58). Attentes, et ce qu'on en fait :
+
+- **Confrontation des pilotes, puis phase champion avec adversité** (dépassement, collisions) : déjà prévues (E-28, E-26, E-31).
+- **Supervision des entraînements** : des courbes et des métriques d'apprentissage. W&B reçoit déjà les métriques de Stable-Baselines3, mais seulement avec `--wandb`, hors ligne par défaut, et sans métrique de course (E-53). L'essai académique W&B est à convertir en plan académique avant la fin de l'essai, le 12/12 (E-54).
+- **Documentation sans friction** : un guide unique, à valider par Tiziano sur une machine neuve (E-55).
+- **Dossier complet** : il doit permettre de retracer le projet pour évaluer nos compétences et notre compréhension, avec la théorie, la technique, les choix et les alternatives écartées. En storytelling, lisible par un lycéen curieux. Il s'écrit au fil de l'eau à partir de ce memlog (E-42).
+
+## 2026-11-20 · [Organisation] Tiziano rejoint l'équipe : un quatrième pilote
+
+Remplace la composition de l'entrée du 2026-09-14 (équipe de trois). Tiziano Denaro rejoint l'équipe ; le sujet demande un pilote par membre, donc un quatrième pilote, driver4. Au premier follow-up, l'intervenante avait conseillé une technique multi-agents ou génétique, sur de gros GPU, par-dessus le Deep RL : on retient le Population Based Training, une population de PPO qui copie ses meilleurs membres et fait muter leurs hyperparamètres (E-52, Tiziano).
+
+## 2026-11-20 · [Entraînement] Réentraîner plutôt que corriger après coup
+
+Complète les entrées du 2026-11-10 (progression masquée, plafond de 4,75 m/s) et du 2026-11-12 (borne de vitesse 4,75 × μ^0,5) sur driver1. driver1 sera réentraîné sans ces trois corrections faites après l'apprentissage (E-56) : progression retirée dès l'entraînement, météo et départs aléatoires dès le départ, sans plafond fixe. La mise à zéro des poids adversaires (2026-11-12) n'est pas visée par E-56. driver2 recevra les recettes qui ont fiabilisé driver1 (E-57). Pourquoi : notre objectif est le podium national, et les GPU de Léo et de Thibaud permettent de réentraîner au lieu de corriger après coup.
+
+## 2026-11-20 · [Outillage] #19 et #25 mergées en merge commit, par exception au squash
+
+Remplace en partie l'entrée du 2026-09-18 (merge en squash). `check_deliverables.py --git` (#20) exige de trouver dans le clone chaque commit cité par un manifest de run (`commit`), par une dérivation (`derivation.provenance.commit`) ou par l'`export.json` d'un pilote livré. Au 2026-12-11 sur `develop`, il en exige huit : `2e5a751`, `9b3a9cc`, `adf5a5f` et `cef4968`, venus de #19 ; `6e78605`, `9b7bbdd`, `a28cf7c` et `f55c68b`, venus de #25. Un squash effacerait ces commits de `develop` et du dépôt Epitech. #19 et #25 sont donc mergées en merge commit, et les autres PR de la pile en squash. Pourquoi : la provenance des modèles doit rester vérifiable depuis un simple clone.
+
+Règle adoptée avec cette entrée : se merge en merge commit **toute PR qui ajoute un manifest de run, une dérivation ou un export**, livré ou non (les manifests d'E-23 sont contrôlés comme ceux d'un pilote livré), ainsi que la PR de promotion `develop` → `main`. Les autres PR restent en squash. `README.md`, `docs/remise.md` et le workflow Commitlint suivent cette règle.
+
+## 2026-11-20 · [Organisation] Feuille de route d'exploration
+
+Document Linear « Feuille de route d'exploration » et tickets E-59 à E-67. Les règles du tournoi sont secrètes. Hypothèse retenue : la pédagogie testera surtout la généralisation (circuits nouveaux ou modifiés), et un peu les circuits connus. On vise donc un pilote robuste partout, qui gagne du temps sur ce qu'il reconnaît. Méthode commune : un banc d'évaluation unique (E-59), des circuits modifiés pour mesurer la généralisation sans ouvrir le test scellé (E-60), un protocole écrit avant chaque campagne et une règle d'abandon des pistes qui ne battent pas la référence. Pistes : vitesse (E-61), budget (E-62), critique privilégié (E-63), pilote hybride généraliste et spécialiste (E-64), ligue avec exploiteurs et classement Elo (E-65), RL résiduel (E-66), imitation (E-67). Pourquoi : le plan s'en tenait à améliorer l'existant, ce qui ne suffit pas pour viser le podium.
+
+## 2026-11-25 · [Évaluation] Circuits modifiés : un banc de généralisation sans ouvrir le test (E-60)
+
+Le tournoi testera sans doute des circuits nouveaux ou modifiés, et nos 4 circuits de test ne s'ouvrent qu'une fois. `crashlearn.variants` dérive donc des circuits modifiés des cartes officielles, sans toucher `vendor/` : sens inverse, miroir, couloir rétréci, virage resserré ou élargi, tronçon déformé, plus Norisring, un circuit réel de la base TUMFTM que l'école n'a pas repris. Suzuka, l'autre circuit absent, se croise lui-même : la progression du simulateur y saute de 41 % d'un tour, il est inutilisable. Le banc compte 26 circuits tirés de la validation et de Norisring, jamais de l'entraînement ; `--track-variants` randomise les circuits d'entraînement de la même façon. Le témoin scripté finit les 197 variantes essayées, et Norisring.
+
+Première mesure, sur 135 courses par pilote (`docs/results/e-60`) : driver1 finit 93,6 % des variantes, mais perd plus de 10 points en sens inverse et en couloir rétréci ; driver2 finit 52,6 % des variantes et 33 % de la validation, et ses abandons suivent le circuit d'origine, pas la transformation. Pourquoi : mesurer la généralisation avant d'entraîner les nouveaux pilotes, et leur donner de quoi s'y entraîner. Décision : la règle d'abandon des pistes (E-59) jugera aussi sur ce banc.
+
+## 2026-11-25 · [Entraînement] Sans progression dès l'entraînement, et feature dropout (E-57)
+
+Deux options de `train_ppo.py` pour réentraîner driver2 avec les recettes de driver1, sans correction après coup (E-56). `--progress-blind` met à zéro les entrées de progression (sinus, cosinus, tours accomplis) de chaque observation empilée, et leurs poids de première couche à la création : avec une entrée nulle, ces poids ne reçoivent aucun gradient et restent nuls, donc le modèle exporté ignore la vraie progression que `agent.py` reçoit au tournoi. `--feature-dropout p` met à zéro chaque feature de la voiture (rayons LiDAR, vitesse, braquage) avec la probabilité `p` à chaque décision, à l'entraînement seulement. Les deux sont désactivées par défaut. Pourquoi : E-18 et E-60 montrent que driver2 apprend ses circuits par cœur. Protocole figé avant tout run : `docs/results/e-57/README.md`, avec les circuits modifiés (`--track-variants 0.3`) dans la recette.
+
+## 2026-11-26 · [Évaluation] Bilan E-57 sur la mémoire et le dropout
+
+Sur les circuits inédits en nominal, `h4` finit 78,7 % des courses et `h1` 82,9 %. Sur les cinq graines d'entraînement appariées, l'écart de −4,2 points (IC bootstrap à 95 % de −15,8 à +6,7) et l'écart de chrono restent non concluants. Avec le dropout, `h4` finit 56,4 % des courses. L'écart de fiabilité reste incertain, mais le chrono augmente de 3,29 s (IC de 1,24 à 5,33 s) sur les courses terminées par les deux modèles.
+
+La règle fixée avant les runs écarte les pistes qui ne battent pas leur référence. Elle conduit à garder `h1` comme référence de cette campagne et à écarter le dropout à 10 %. [Protocole et résultats](results/e-57/README.md) · [Artefact W&B](https://wandb.ai/crashlearn/crashlearn/artifacts/results/results-e-57/v0)
+
+## 2026-12-03 · [Évaluation] Banc commun et classement des pilotes, figés avant leurs résultats (E-59)
+
+Le banc v1 compte les 195 courses de `evaluate_drivers.py --variants` ; le score ne lit que les 150 courses inédites (validation sous les six conditions, circuits modifiés d'E-60), les circuits d'entraînement restent affichés hors score. Score : les arrivées d'abord ; les candidats à 5 points d'arrivée ou moins du meilleur restant forment un palier, départagé par le chrono médian rapporté au témoin scripté. `leaderboard.py` classe tous les fichiers de résultats en une commande, et envoie la table à W&B avec `--wandb`. Règle d'abandon : une piste comparée à la référence de son rôle par `compare_arms.py`, sur 3 seeds au moins, s'arrête si elle n'est ni plus fiable, ni plus rapide sans être moins fiable ; elle est alors notée ici. Pourquoi : quatre pilotes et plusieurs pistes chacun ne se comparent que sur les mêmes courses et avec une règle fixée d'avance ; 5 points valent environ deux écarts types d'un taux d'arrivée de 90 % sur 150 courses, en dessous la vitesse départage. Détails : `docs/bench.md`.
+
+## 2026-12-03 · [Entraînement] driver2 devient le pilote rapide (E-70)
+
+driver1 est le pilote fiable (93,6 % d'arrivées sur les circuits modifiés), mais 18 à 28 % plus lent que le témoin scripté, bridé par un plafond global de 4,75 m/s ; avec la recette d'E-57, rien ne distingue plus driver2 de driver1. driver2 prend donc le rôle du pilote rapide. Phase 1 : la recette `h1` avec un plafond de 6 puis 7 m/s (la vitesse de pointe du scripté, qui finit tout le banc E-60), cinq seeds par bras, jugée par la règle d'abandon d'E-59 contre les runs `h1` d'E-57. Phase 2 prévue : imiter le scripté avant PPO (E-67). Le premier classement du banc v1 (scripté, driver1, ancien driver2, runs `h1`) est figé en même temps. Pourquoi : le plafond a fiabilisé driver1 quand il récitait ses circuits ; la recette anti-par-cœur pourrait le rendre inutile. Protocoles : `docs/results/e-70/README.md`, `docs/results/bench-v1/README.md`.

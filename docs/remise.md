@@ -68,7 +68,7 @@ Vérifié le 12/11/2026 :
 
 Le `model.zip` redérivé n'a pas le même hash que l'original : l'archive zip change, pas les poids. Ré-exporter driver2 avec l'exportateur actuel donne d'autres octets, car l'export borne les actions depuis `3a7da7e` : il faut ré-exporter au commit noté dans `export.json`.
 
-Les commits de provenance (`2e5a751`, `a900b2a`, `9b3a9cc`, `adf5a5f`) ne sont que sur la branche de PR #19. Après un squash merge, un clone de `develop` ou du dépôt Epitech ne les contient plus : `--git` échoue alors. Ils restent sur `origin` par `refs/pull/19/head`. Un tag par modèle livré les garderait visibles dans un clone normal.
+Mise à jour du 2026-12-11 : `--git` exige les commits cités par les manifests, les dérivations et les `export.json`, soit huit commits : `2e5a751`, `9b3a9cc`, `adf5a5f`, `cef4968` (#19) et `6e78605`, `9b7bbdd`, `a28cf7c`, `f55c68b` (#25). `a900b2a`, cité plus haut pour la re-dérivation du 12/11, n'en fait pas partie. #19 et #25 ont été fusionnées en merge commit pour que ces commits restent dans un clone normal ; la règle qui en découle est dans le memlog du 2026-11-20.
 
 ## Procédure le jour de la remise
 
