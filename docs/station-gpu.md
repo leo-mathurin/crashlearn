@@ -87,15 +87,7 @@ La connexion SSH utilise Tailscale et une clé, sans mot de passe dans le dépô
 
 ### Extinction après inactivité
 
-Sur Ubuntu, `agent-awake.service` vérifie toutes les 15 secondes les sessions de travail, les agents, les conteneurs Docker, les calculs GPU et l'activité CPU. Il demande un arrêt propre après une heure sans signal d'activité. Les connexions SSH maintenues par Mutagen ne comptent pas comme du travail. Le compteur repart de zéro au démarrage du service. La commande `agent-awake acquire|heartbeat|release` permet aux hooks des agents de signaler une tâche en cours ; les leases expirent après dix minutes sans heartbeat. Un échec de lecture de Docker ou d'une base T3 existante bloque l'extinction par précaution.
-
-Le service s'installe avec `sudo ops/agent-awake/install.sh` sur la station. Après une mise à jour, exécuter `sudo systemctl restart agent-awake` pour charger le nouveau script ; `enable --now` ne redémarre pas un service déjà actif. Vérification : `systemctl is-active agent-awake`, puis `sudo /usr/local/lib/tour/agent-awake-daemon --diagnose`. Il s'applique à Ubuntu ; Windows garde sa gestion d'alimentation séparée. L'arrêt automatique éteint l'OS, mais laisse la prise connectée sous tension pour permettre le prochain réveil à distance.
-
-### Seuil de charge et contrôle au repos
-
-Le 9 octobre, 12 lectures de la charge à une minute (`/proc/loadavg`), espacées de 5 s, ont donné **0,16 à 0,34** sans entraînement ni build, services habituels actifs. Le seuil `CHARGE_SEUIL=0.5` reste au-dessus de cette courte observation. Le service exige 12 mesures hautes sur une fenêtre de 20, puis désactive le signal à 3 mesures hautes ou moins.
-
-Cette minute de mesure n’établit pas le repos sur une heure : le load average inclut aussi les services permanents et les tâches en attente d’I/O. Si `charge_soutenue` reste actif sans travail, mesurer au moins cinq minutes dans ces conditions, identifier la charge de fond, puis ajuster `CHARGE_SEUIL` dans `/etc/tour/agent-awake.env` au-dessus de cette base et redémarrer le service. Vérifier ensuite que les sessions de travail, agents, conteneurs et calculs GPU sont toujours détectés. L’extinction réelle après une heure reste à observer hors session de travail.
+Sur Ubuntu, le service `agent-awake` éteint la station après deux heures sans travail. Son code, son installation et ses règles sont dans le dépôt [agent-awake](https://github.com/leo-mathurin/agent-awake). Pour un long entraînement lancé par SSH, utiliser `nohup` ou tmux : une commande simple n'est plus protégée si la connexion tombe. Windows garde sa gestion d'alimentation séparée. L'arrêt automatique éteint l'OS, mais laisse la prise sous tension pour permettre le prochain réveil à distance.
 
 ## Validation des correctifs le 9 octobre 2026
 
@@ -106,4 +98,4 @@ Sur la RTX 5070, avec l’image GPU identifiée ci-dessus et les correctifs de l
 - Le script de course, avec le wrapper E-14 (`c836dce`), effectue 1 024 étapes CUDA en 8,309 s et écrit quatre checkpoints périodiques. Le rechargement final conserve l’action déterministe. La reprise depuis le checkpoint final **et** depuis le dernier checkpoint périodique atteint 1 280 étapes.
 - Le service réinstallé exécute la lecture T3 sous l’UID utilisateur `1000`, vérifié à l’exécution. Un test isolé de la détection compte le travail dans une session `closing` et ignore un shell seul. Le diagnostic réel lit T3 correctement ; le délai d’inactivité reste de 3 600 s.
 
-La validation du service a préservé une adaptation locale qui ignore certains conteneurs de services permanents. Cette adaptation ne fait pas partie du service générique versionné ici. Aucun arrêt réel n’a été provoqué pendant cette validation.
+La validation du service a préservé une adaptation locale qui ignore certains conteneurs de services permanents. Cette adaptation ne faisait pas partie du service générique alors versionné dans ce dépôt. Aucun arrêt réel n’a été provoqué pendant cette validation.
