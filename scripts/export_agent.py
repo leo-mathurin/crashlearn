@@ -1,4 +1,4 @@
-"""Export one completed PPO run to a tournament agent and check numerical parity."""
+"""Export one completed PPO or SAC run to a tournament agent and check numerical parity."""
 
 import argparse
 import json
@@ -9,11 +9,19 @@ import numpy as np
 import onnxruntime as ort
 import torch
 from gymnasium import spaces
-from stable_baselines3 import PPO
 
 from crashlearn.env import action_to_controls
-from crashlearn.experiments import load_completed_run, provenance, require_empty, sha256
-from crashlearn.export import DeterministicPPO, agent_source, export_onnx
+from crashlearn.experiments import (
+    load_completed_run,
+    load_model,
+    provenance,
+    require_empty,
+    run_action_repeat,
+    run_algorithm,
+    run_model,
+    sha256,
+)
+from crashlearn.export import DeterministicPolicy, agent_source, export_onnx
 from crashlearn.features import FEATURE_SIZE
 
 
@@ -21,6 +29,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--checkpoint", help="a file of the run's checkpoints/ instead of model.zip (E-24)"
+    )
     parser.add_argument(
         "--friction-exponent",
         type=float,
@@ -32,17 +43,19 @@ def main() -> int:
     try:
         manifest = load_completed_run(args.run_dir)
         require_empty(args.output_dir)
+        model_path, model_sha256 = run_model(args.run_dir, manifest, args.checkpoint)
     except ValueError as error:
         parser.error(str(error))
     current = provenance()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    model = PPO.load(args.run_dir / "model.zip", device="cpu")
+    algo = run_algorithm(manifest)
+    model = load_model(model_path, algo, device="cpu")
     depth = manifest["history_depth"]
     if model.observation_space.shape != (FEATURE_SIZE * depth,):
         parser.error("model observation shape differs from the manifest")
     inputs = np.random.default_rng(0).uniform(-1, 1, (256, FEATURE_SIZE * depth)).astype(np.float32)
     path = args.output_dir / "model.onnx"
-    export_onnx(DeterministicPPO(model.policy), path, torch.from_numpy(inputs[:1]))
+    export_onnx(DeterministicPolicy(model.policy), path, torch.from_numpy(inputs[:1]))
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
@@ -55,11 +68,14 @@ def main() -> int:
     if args.friction_exponent is not None:
         reference = action_to_controls(action_space.high)[0]
         friction_cap = {"reference_mps": reference, "exponent": args.friction_exponent}
-    (args.output_dir / "agent.py").write_text(agent_source(depth, friction_cap))
+    repeat = run_action_repeat(manifest)
+    (args.output_dir / "agent.py").write_text(agent_source(depth, friction_cap, repeat))
     result = {
         **current,
         "source_run_id": manifest["run_id"],
-        "source_model_sha256": manifest["model_sha256"],
+        "algo": algo,
+        "source_model_sha256": model_sha256,
+        "source_checkpoint": args.checkpoint,
         "derivation": manifest.get("derivation"),
         "history_depth": depth,
         "action_low": action_space.low.tolist(),
@@ -69,6 +85,7 @@ def main() -> int:
         "parity_atol": 1e-5,
         "opset": 17,
         "friction_speed_cap": friction_cap,
+        "action_repeat": repeat,
         "files": {p.name: sha256(p) for p in sorted(args.output_dir.iterdir()) if p.is_file()},
     }
     (args.output_dir / "export.json").write_text(json.dumps(result, indent=2) + "\n")

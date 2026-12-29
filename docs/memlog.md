@@ -305,3 +305,103 @@ Le banc v1 compte les 195 courses de `evaluate_drivers.py --variants` ; le score
 ## 2026-12-03 · [Entraînement] driver2 devient le pilote rapide (E-70)
 
 driver1 est le pilote fiable (93,6 % d'arrivées sur les circuits modifiés), mais 18 à 28 % plus lent que le témoin scripté, bridé par un plafond global de 4,75 m/s ; avec la recette d'E-57, rien ne distingue plus driver2 de driver1. driver2 prend donc le rôle du pilote rapide. Phase 1 : la recette `h1` avec un plafond de 6 puis 7 m/s (la vitesse de pointe du scripté, qui finit tout le banc E-60), cinq seeds par bras, jugée par la règle d'abandon d'E-59 contre les runs `h1` d'E-57. Phase 2 prévue : imiter le scripté avant PPO (E-67). Le premier classement du banc v1 (scripté, driver1, ancien driver2, runs `h1`) est figé en même temps. Pourquoi : le plafond a fiabilisé driver1 quand il récitait ses circuits ; la recette anti-par-cœur pourrait le rendre inutile. Protocoles : `docs/results/e-70/README.md`, `docs/results/bench-v1/README.md`.
+
+## 2026-12-08 · [Entraînement] SAC pour driver3 : support dans la chaîne commune et run pilote (E-24)
+
+`train_ppo.py --algo sac` entraîne driver3 avec la même chaîne que PPO : environnement, historique de 4 observations, reward v1, manifest, reprise, export ONNX et évaluation (`docs/experiments.md`). L'export remet à l'échelle l'action écrasée par tanh, sinon un pilote plafonné sortirait des vitesses fausses. Un premier run pilote, sur le PC de Thibaud (RTX 5060 Laptop), mesure le débit et vérifie que SAC apprend. Il ne conclut rien : le protocole de comparaison avec PPO sera figé ici avant les runs de campagne. Pourquoi : SAC était prévu en comparaison de PPO dès le 16/09, et réutiliser la chaîne garde les runs comparables et leur provenance vérifiable.
+
+## 2026-12-09 · [Évaluation] SAC de driver3 : diagnostic du run 2M et protocole de criblage figé (E-24)
+
+Le run SAC de 2 000 000 interactions (h4, 5 m/s, départs aléatoires, météo, seed 0) finit 0/12 en validation. Évalués sans hasard, aucun de ses checkpoints de 200k à 2M ne finit non plus un circuit train au départ officiel ; le meilleur, 500k, parcourt 0,38 tour sur les 15 circuits train. La consigne de vitesse reste vers 2 m/s sur 5. Le critique est presque plat en vitesse (à 500k, Q −7,0 de 2 à 5 m/s), avec un écart de 2 à 7 entre ses deux têtes. Cause mesurée : à 20 Hz, une consigne de 5 m/s tenue un pas fait passer la voiture de 2,00 à 2,48 m/s, soit environ 0,05 de Q, très en dessous de cet écart. C'est le problème de discrétisation temporelle du Q-learning (Tallec, Blier et Ollivier, 2019). Après 550k, l'argmax du critique dérive vers 0 puis −1 m/s. Pistes jugées avec une seconde revue (Fable) : la répétition d'action, appliquée aussi par l'agent exporté, passe en premier. Le biais tanh, gSDE, TQC et la répétition à l'entraînement seule sont écartés. Le masquage de la progression attend #37.
+
+Protocole figé avant les runs. Socle commun : SAC, h4, seed 0, 8 environnements, GPU, départs aléatoires, météo, 5 m/s, 500 000 pas simulés par config, une mise à jour par décision. C0 est le témoin, soit les checkpoints du run 2M. Les quatre configs testées :
+
+- C1 : k = 4, γ = 0,99 ;
+- C2 : k = 2, γ = 0,99 ;
+- C3 : k = 4, retour sur 3 décisions ;
+- C4 : k = 4, γ = 0,98.
+
+Mesures par `scripts/probe_sac.py` à 250 000 et 500 000 pas simulés, circuits train seulement.
+
+Une config est retenue si, à 500 000 pas :
+- (Q 5 m/s − Q 2 m/s) / écart des têtes dépasse 1 ;
+- la vitesse que préfère le critique dépasse 4 m/s ;
+- la progression moyenne au départ officiel atteint au moins 1,5 fois celle de C0 (0,38 tour, donc 0,57) ;
+- cette progression ne baisse pas entre 250 000 et 500 000 pas.
+
+Départage : la plus forte progression, puis la config la plus simple. Une seule seed : c'est un criblage, pas une comparaison. La validation n'est pas utilisée pour choisir. Pourquoi : un critique qui ne voit pas la vitesse rend vaine une campagne plus longue.
+
+## 2026-12-09 · [Évaluation] Criblage SAC de driver3 : aucune config ne passe la règle figée (E-24)
+
+Résultats à 500 000 pas simulés, sur les 15 circuits train au départ officiel, avec 2000 décisions au plus (`runs/e-24/screen-*/probe.json`, hors Git). C0, le témoin, fait 0,38 tour.
+
+| Config | Progression | Fin des courses | (Q5 − Q2) / écart | Vitesse préférée |
+|---|---|---|---|---|
+| C1 (k = 4) | 0,29 tour | 11 temps écoulés, 4 DNF | −0,92 | 0 m/s |
+| C2 (k = 2) | **0,60 tour**, contre 0,14 à 250k | 12 temps écoulés, 3 DNF, consigne médiane 2,5 m/s | −0,23 | 1 m/s |
+| C3 (k = 4, n = 3) | 0,22 tour | — | −1,71 | −2 m/s |
+| C4 (k = 4, γ = 0,98) | 0,22 tour | 14 DNF | −0,55 | −2 m/s |
+
+C2 est la seule config à passer le critère de conduite. Aucune ne passe le critère du critique, donc aucune n'est retenue.
+
+Deux limites du protocole, constatées après coup :
+- À pas simulés égaux, k = 4 fait quatre fois moins de mises à jour que C0 : 125 000 contre 500 000. Elle a aussi tourné quatre fois moins longtemps (12 min contre 45).
+- Les états de la sonde du critique viennent du pilote scripté. Il roule plus vite que SAC : ces états ne sont pas ceux où la politique décide, et le critique peut y préférer freiner à raison.
+
+Pourquoi : on consigne le résultat tel quel ; toute suite passe par un nouveau protocole.
+
+## 2026-12-09 · [Évaluation] SAC de driver3 : protocole du run long k = 2, figé avant le run (E-24)
+
+Choix de Thibaud après le criblage : on prolonge C2 seul. Réglages :
+- SAC, h4, seed 0, 8 environnements, GPU, départs aléatoires, météo, 5 m/s ;
+- k = 2, γ = 0,99, retour sur 1 décision ;
+- buffer de 750 000 décisions, environ 3 Go : il couvre la moitié du run ;
+- 1 500 000 décisions, soit environ 3 000 000 pas simulés, avec un checkpoint toutes les 125 000 décisions.
+
+Sélection, uniquement sur les circuits train : chaque checkpoint et le modèle final passent par `scripts/probe_sac.py`. On retient la plus forte progression moyenne au départ officiel, puis le moins de DNF, puis le plus tôt. Le critère du critique est publié mais ne sert pas à choisir : ses états viennent du pilote scripté.
+
+Le checkpoint retenu court ensuite une seule fois en validation : 4 circuits, nominal, seeds 0 à 2, 8000 décisions (`evaluate_drivers.py --checkpoint`). Aucun autre choix n'est fait sur la validation. Une seule seed, donc le résultat décrit ce run ; il ne prouve pas que k = 2 est meilleur. Pourquoi : C2 est la seule config qui conduise mieux que le témoin ; un buffer plus grand évite l'oubli observé à 300 000 dans le run 2M.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : le run long k = 2 finit 7 courses sur 12 en validation (E-24)
+
+Run `sac-h4-k2-seed0-3m-d` (commit `8c14097`, propre), mené au bout selon le protocole du 2026-12-09. Deux essais précédents avaient été arrêtés à la main ; l'un d'eux, relancé à l'identique, a suivi exactement la même courbe jusqu'à 600 000 décisions : à seed égale, le run est reproductible. Récompense moyenne par épisode d'entraînement : −181 à 225 000 décisions, +976 à 600 000, environ +1 240 vers 870 000, puis une baisse jusqu'à +540 à 1 500 000.
+
+Sonde sur les 15 circuits train, au départ officiel, 2000 décisions au plus (`runs/e-24/sac-h4-k2-seed0-3m-d/probe.json`, hors Git) :
+
+| Décisions | Progression | DNF | (Q5 − Q2) / écart | Vitesse préférée |
+|---|---|---|---|---|
+| 125 000 | 0,14 tour | 15/15 | −0,51 | 0 m/s |
+| 250 000 | 0,60 tour | 3/15 | −0,23 | 1 m/s |
+| 500 000 | 1,11 tour | 0/15 | 0,22 | 4 m/s |
+| 875 000 | 1,22 tour | 0/15 | 0,44 | 5 m/s |
+| **1 125 000** | **1,22 tour** | **0/15** | 0,67 | 5 m/s |
+| 1 375 000 | 0,87 tour | 7/15 | 0,67 | 5 m/s |
+| 1 500 000 (final) | 1,05 tour | 2/15 | 0,74 | 5 m/s |
+
+En 2000 décisions (100 s), 1,22 tour représente environ 480 m, soit près de 4,8 m/s de moyenne pour une limite de 5 m/s. Le critique préfère désormais la vitesse maximale : la répétition d'action a levé le blocage diagnostiqué le 2026-12-09. La règle figée retient le checkpoint de 1 125 000 décisions.
+
+Validation, mesurée une seule fois (4 circuits, nominal, seeds 0 à 2) : **7 courses finies sur 12**, contre 0 sur 12 pour le run 2M.
+- Spielberg : 3/3, environ 211 s, tours de 70,3 à 70,6 s ;
+- YasMarina : 3/3, environ 246 s, tours de 81,9 à 82,3 s ;
+- Sochi : 1/3 en 287 s ; les deux autres sortent de piste vers 0,99 tour ;
+- Montreal : 0/3, sortie de piste toujours vers 0,62 tour.
+
+Les échecs ont lieu à des endroits fixes : ce sont des passages que le pilote ne sait pas prendre, pas des sorties au hasard. Après 1 250 000 décisions, la conduite se dégrade, au moment où le buffer de 750 000 décisions est plein, comme dans le run 2M au remplissage de son buffer de 300 000. Ce n'est pas démontré ; un buffer qui couvrirait tout le run demanderait environ 6 Go. Une seule seed : le résultat décrit ce run. `export_agent.py --checkpoint` exporte désormais un checkpoint enregistré, avec son empreinte, que `check_deliverables.py` relie déjà à son manifest. Pourquoi : premier driver3 qui finit des courses ; on consigne le résultat avant toute livraison.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : l'agent exporté sur les 6 conditions de validation (E-24)
+
+Le checkpoint retenu, exporté par `export_agent.py --checkpoint` (commit `949f103`, propre, écart de parité 5,7e-6, `verify_submission` valide), court sur les 4 circuits de validation, dans les 6 conditions, avec les seeds 0 à 2. Ce n'est pas une sélection : c'est une mesure du modèle déjà choisi. driver1 et driver2, tels qu'ils sont livrés, courent sur le même banc (`runs/e-24/*-validation-all.json`, hors Git).
+
+| Pilote | Courses finies | Temps médian en nominal (s) |
+|---|---|---|
+| driver1 | 72/72 | Montreal 179,1 ; Sochi 287,2 ; Spielberg 213,3 ; YasMarina 246,7 |
+| driver2 | 24/72 | Sochi 181,3 ; Spielberg 119,1 |
+| driver3 (SAC) | 51/72 | Sochi 284,9 ; Spielberg 211,3 ; YasMarina 246,2 |
+
+Pour driver3, Spielberg et YasMarina passent dans toutes les conditions (36/36), et Sochi passe 15 fois sur 18. Montreal échoue toujours (0/18) : vers 0,63 tour en nominal, et dès 0,06 tour avec une adhérence de 0,7. Sur les circuits qu'il finit, driver3 va à peu près aussi vite que driver1, qui reste plus fiable. En nominal, l'agent ONNX finit 8 courses sur 12, contre 7 pour le modèle SB3 : une course à Sochi diverge à partir d'un écart d'arrondi. Le décompte de la mesure figée reste 7 sur 12. Pourquoi : savoir où en est driver3 par rapport aux pilotes livrés avant toute livraison.
+
+## 2026-12-11 · [Évaluation] SAC de driver3 : réplication du run long k = 2 à la seed 1, protocole figé avant le run (E-24)
+
+Le 7 sur 12 de la seed 0 repose sur un seul run. On relance la même recette (entrée du 2026-12-09) avec la seed 1 : k = 2, γ = 0,99, buffer de 750 000 décisions, 1 500 000 décisions, un checkpoint toutes les 125 000. La sélection se fait comme pour la seed 0, sur les circuits train seulement : la plus forte progression au départ officiel, puis le moins de DNF, puis le plus tôt. Le checkpoint retenu court ensuite une seule fois en validation (4 circuits, nominal, seeds 0 à 2), puis, exporté, sur le banc des 6 conditions (entrée précédente).
+
+Pour driver3, on gardera celle des deux seeds dont le checkpoint retenu a la meilleure progression sur train. La validation sert à décrire, pas à départager. Pourquoi : savoir si le résultat de la seed 0 tient sans choisir sur la validation.
