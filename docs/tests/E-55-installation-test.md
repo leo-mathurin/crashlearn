@@ -5,12 +5,12 @@
 | Information | Valeur |
 |---|---|
 | Testeur | Tiziano Denaro |
-| Date | 27-11-2026|
+| Date | 27/11/2026 |
 | Système d'exploitation | Windows 11|
 | Python | 3.11 |
 | Version uv |uv 0.13.8|
-| Branche testée | main |
-| Commit testé | 7e5deac8|
+| Premier passage (27/11/2026) | `main`, `7e5deac` |
+| Second passage (12/12/2026) | commit à confirmer (branche mise à jour sur `develop`, `9f96f54`) |
 
 ## 2. Tableau de validation
 
@@ -20,27 +20,27 @@ Statuts :
 - 🟠 Réussi avec difficulté
 - 🔴 Échoué
 
-| ID  | Tâche                                                     | Commande / Action                                                                                    | Statut | 
-|-----|-----------------------------------------------------------|------------------------------------------------------------------------------------------------------|--------|
-| T01 | Clonage du dépôt                                          | `git clone`                                                                                          | 🟢     |         
-| T02 | Installation des dépendances                              | `uv sync`                                                                                            | 🟢     |         
-| T03 | Smoke test du simulateur                                  | `uv run python scripts/smoke_sim.py --map Austin --steps 200`                                        | 🟢     |         
-| T04 | Vérification Ruff                                         | `uv run ruff check .`                                                                                | 🟢     |         
-| T05 | Vérification du formatage                                 | `uv run ruff format --check .`                                                                       | 🟢     |         
-| T06 | Exécution des tests                                       | `uv run pytest`                                                                                      | 🟢     |         
-| T07 | Tests longs                                               | `uv run pytest -m slow`                                                                              | 🟢     |         
-| T08 | Installation des hooks Git                                | `uv run pre-commit install`                                                                          | 🟢     |         
-| T09 | Vérification des hooks                                    | `uv run pre-commit run --all-files`                                                                  | 🟢     |         
-| T10 | Vérification commitlint                                   | `uv run pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG` | 🟢     |         
-| T11 | Installation des dépendances d'entraînement               | `uv sync --group train`                                                                              | 🟢     |         
-| T12 | Installation du groupe inference                          | `uv sync --only-group inference`                                                                     | 🟢     |         
-| T13 | Vérification des circuits                                 | `uv run python scripts/track_inventory.py`                                                           | 🟢   |         
-| T14 | Régénération des données des circuits                     | `uv run python scripts/track_inventory.py --write`                                                   | 🟢     |         
-| T15 | Vérification du chargement des circuits                   | `uv run python scripts/check_track_loading.py`                                                       | 🟢    | 
-| T16 | Contrôler le fonctionnement de la simulation de référence | `uv run python scripts/control_race.py`                                                              | 🟢      |
-| T17 | Contrôler la simulation avec des paramètres personnalisés | `uv run python scripts/control_race.py --map Austin --cars 4 --seed 1 --output runs/austin.json`     | 🟢      |
-| T18| Enregistrer des replays de démonstration       | `uv run python scripts/record_replay.py --demo`       | 🟢 | 
-| T19| Lecteur web local de replay | `cd dashboard && bun install && bun start` | 🟢 |
+| ID  | Tâche                                                     | Commande / Action                                                                                    | Statut | Blocage  |
+|-----|-----------------------------------------------------------|------------------------------------------------------------------------------------------------------|--------|---|
+| T01 | Clonage du dépôt                                          | `git clone`                                                                                          | 🟢     |   |
+| T02 | Installation des dépendances                              | `uv sync`                                                                                            | 🟢     |   |
+| T03 | Smoke test du simulateur                                  | `uv run python scripts/smoke_sim.py --map Austin --steps 200`                                        | 🟢     |   |
+| T04 | Vérification Ruff                                         | `uv run ruff check .`                                                                                | 🟢     |   |
+| T05 | Vérification du formatage                                 | `uv run ruff format --check .`                                                                       | 🟢     |   |
+| T06 | Exécution des tests                                       | `uv run pytest`                                                                                      | 🟢     |   |
+| T07 | Tests longs                                               | `uv run pytest -m slow`                                                                              | 🟢     |   |
+| T08 | Installation des hooks Git                                | `uv run pre-commit install`                                                                          | 🟢     |   |
+| T09 | Vérification des hooks                                    | `uv run pre-commit run --all-files`                                                                  | 🟢     |   |
+| T10 | Vérification commitlint                                   | `uv run pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG` | 🟢     |   |
+| T11 | Installation des dépendances d'entraînement               | `uv sync --group train`                                                                              | 🟢     |   |
+| T12 | Installation du groupe inference                          | `uv sync --only-group inference`                                                                     | 🟢     |   |
+| T13 | Vérification des circuits                                 | `uv run python scripts/track_inventory.py`                                                           | 🟢   | Échec au premier passage, `ERROR: Spa: generated fields out of date` : fins de ligne converties par Git pour Windows, corrigées par #41 (voir section 3). Réussi au second passage |
+| T14 | Régénération des données des circuits                     | `uv run python scripts/track_inventory.py --write`                                                   | 🟢     | Contournement à ne pas utiliser : il réécrit `tracks.yaml` avec des empreintes fausses |
+| T15 | Vérification du chargement des circuits                   | `uv run python scripts/check_track_loading.py`                                                       | 🟢    |   |
+| T16 | Contrôler le fonctionnement de la simulation de référence | `uv run python scripts/control_race.py`                                                              | 🟢      |   |
+| T17 | Contrôler la simulation avec des paramètres personnalisés | `uv run python scripts/control_race.py --map Austin --cars 4 --seed 1 --output runs/austin.json`     | 🟢      |   |
+| T18| Enregistrer des replays de démonstration       | `uv run python scripts/record_replay.py --demo`       | 🟢 |   |
+| T19| Lecteur web local de replay | `cd dashboard && bun install && bun start` | 🟢 | Absent de `main` au premier passage, réussi au second (Bun 1.4 ou plus) |
 
 ## 3. Blocages rencontrés
 
@@ -66,7 +66,7 @@ Statuts :
 - [x] Les hooks Git fonctionnent.
 - [x] Les commandes de gestion des circuits fonctionnent (sous Windows, après #41).
 
-**Résultat du test :** validé sur `main` (7e5deac) sauf T13 et T19. À refaire sur `develop` une fois #41 fusionnée, en reclonant le dépôt, pour valider T13 et T19.
+**Résultat du test :** T01 à T15 validés sur `main` (`7e5deac`), sauf T13. T16 à T18 ont tourné après le pull de `develop` du 02/12 : `control_race.py` et `record_replay.py` n'existent pas sur `7e5deac`. T13 et T19 sont notés réussis le 12/12/2026, une fois #41 fusionnée et `develop` reprise dans la branche. Reste à confirmer : le commit exact de ce second passage, et s'il est parti d'un clone neuf.
 
-**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge et toutes les étapes ont été validées avec succès. Le seul blocage venait des fins de ligne sous Windows (T13), corrigé par #41.
+**Observations finales :** Le readme est clair et complet, l'installation est simple et rapide. Le test a été réalisé sur une machine sous Windows 11 vierge. Le seul blocage venait des fins de ligne converties par Git pour Windows (T13), corrigé par #41.
 
