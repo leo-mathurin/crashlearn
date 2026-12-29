@@ -153,7 +153,8 @@ def main() -> int:
         )
     )
     for name in names:
-        if recorded.get(name) != sha256(args.run_dir / name):
+        path = args.run_dir / name
+        if recorded.get(name) is None or not path.is_file() or sha256(path) != recorded[name]:
             parser.error(f"{name} is not a checkpoint recorded by this run")
 
     depth = manifest["history_depth"]

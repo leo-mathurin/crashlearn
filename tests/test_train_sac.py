@@ -260,3 +260,13 @@ def test_a_recorded_checkpoint_can_be_exported_but_not_another_file(repeated, tm
     assert refused.returncode != 0
     assert "not a checkpoint recorded" in refused.stderr
     assert not (tmp_path / "x").exists()
+
+
+def test_the_probe_refuses_a_checkpoint_the_run_did_not_record(repeated, tmp_path):
+    refused = run(
+        "probe_sac.py",
+        *("--run-dir", repeated, "--checkpoint", "missing.zip", "--output", tmp_path / "p.json"),
+    )
+    assert refused.returncode != 0
+    assert "not a checkpoint recorded" in refused.stderr
+    assert "Traceback" not in refused.stderr

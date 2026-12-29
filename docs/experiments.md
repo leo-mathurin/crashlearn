@@ -146,6 +146,7 @@ uv run python scripts/train_ppo.py --algo sac --history-depth 4 --seed 0 \
   parité à 1e-5 est contrôlée comme pour PPO.
 - **Pas encore pour SAC** :
   - `--friction-feature`, refusé, car la première couche d'un critique lit aussi l'action ;
+  - `--progress-blind` (E-57), refusé, car `blind_progress` ne masque que le réseau de PPO ;
   - `ablate_progress.py` et `zero_opponent_weights.py`, qui ne modifient que le
     `mlp_extractor` de PPO et refusent un run SAC.
 
